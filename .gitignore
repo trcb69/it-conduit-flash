@@ -1,0 +1,10 @@
+build_win/.venv/
+build_win/src/
+build_win/vendor/
+build_win/work/
+build_win/redist/
+dist/
+backups/
+*_extracted/
+__pycache__/
+ITConduitFlash-Setup-*.exe

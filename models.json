@@ -1,0 +1,31 @@
+{
+  "models": [
+    {
+      "id": "oppo-a3s",
+      "brand": "Oppo",
+      "name": "A3s",
+      "variants": [
+        "CPH1803",
+        "CPH1853",
+        "CPH1829"
+      ],
+      "chipset": "Snapdragon 450",
+      "msm_id": "",
+      "oem_id": "0x0051",
+      "storage": "emmc",
+      "edl_entry": "Test point (board) or 9008 cable. Battery connected.",
+      "protect": [
+        "persist",
+        "modemst1",
+        "modemst2",
+        "fsg",
+        "fsc",
+        "ocdt"
+      ],
+      "status": "testing",
+      "notes": "Each variant has its own firmware - match the code on the back of the phone. No ARB check on this chip: flash same or newer build. SoC ID is learned from the first phone read (SDM450 can report 0x09a0e1 or the MSM8953 family ID).",
+      "log": [],
+      "platform": "qualcomm"
+    }
+  ]
+}
