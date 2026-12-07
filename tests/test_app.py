@@ -4,7 +4,8 @@ import json, os, shutil, sys, tempfile, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = tempfile.mkdtemp()
 os.environ["CONDUIT_DATA"] = DATA
-shutil.copy(os.path.join(HERE, "..", "models.json"), DATA)
+json.dump({"models": [m for m in json.load(open(os.path.join(HERE, "..", "models.json")))["models"] if m["id"] == "oppo-a3s"]},
+          open(os.path.join(DATA, "models.json"), "w"))
 src = open(os.path.join(HERE, "test_a3s.py")).read()
 exec(src.split("def case(")[0])          # builds fake A3s firmware + fake edl, imports core as F
 sys.path.insert(0, os.path.join(HERE, ".."))
@@ -42,6 +43,7 @@ api.read_phone("oppo-a3s"); ck = wait("checks")
 for i in ck["items"]: print(("OK  " if i["ok"] else "BAD ") + i["msg"])
 assert ck["passed"]
 assert any("is in this profile" in i["msg"] for i in ck["items"])
+assert any("= MSM8953" in i["msg"] for i in ck["items"]), "AC2: chip name next to the raw ID"
 assert any("will be saved to this profile" in i["msg"] for i in ck["items"])
 
 events.clear(); api.flash("oppo-a3s", ["persist", "modemst1", "modemst2", "fsg"], False); done = wait("flashed")

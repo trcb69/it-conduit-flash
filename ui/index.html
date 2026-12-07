@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8">
 <title>IT-Conduit Flash</title>
+<link rel="stylesheet" href="fonts/fonts.css">
 <style>
 :root{
-  --ink-950:#0e0c0b; --ink-900:#141210; --ink-850:#1a1714; --ink-800:#211d19; --ink-750:#2a2520;
-  --ink-700:#342e28; --ink-600:#4a423a; --ink-500:#6b6158; --ink-300:#a89d92; --ink-100:#efe9e2;
-  --ember:#EC3013; --ember-2:#ff6a2b; --ember-soft:rgba(236,48,19,.14); --ember-line:rgba(236,48,19,.45);
-  --ok:#3ecf8e; --ok-soft:rgba(62,207,142,.12); --warn:#f5a524; --warn-soft:rgba(245,165,36,.13);
-  --r:10px; --sans:"Archivo",system-ui,"Segoe UI",sans-serif; --mono:"JetBrains Mono",Consolas,monospace;
+  /* IT Conduit brand: ink #0B0B0C, ember #FF3B0F, deep red #B21600, amber #FFB03A, bone #EDEBE8, grey #8B8B93 */
+  --ink-950:#0B0B0C; --ink-900:#101012; --ink-850:#161618; --ink-800:#1d1d20; --ink-750:#26262a;
+  --ink-700:#323237; --ink-600:#46464c; --ink-500:#6c6c74; --ink-300:#a2a2aa; --ink-100:#EDEBE8;
+  --ember:#FF3B0F; --ember-2:#FFB03A; --deep:#B21600; --ember-soft:rgba(255,59,15,.14); --ember-line:rgba(255,59,15,.5);
+  --ok:#3ecf8e; --ok-soft:rgba(62,207,142,.12); --warn:#FFB03A; --warn-soft:rgba(255,176,58,.13);
+  --r:10px; --sans:"Archivo",system-ui,"Segoe UI",sans-serif; --mono:"JetBrains Mono",Consolas,monospace; --disp:"Chakra Petch","Archivo",sans-serif;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
 body{background:var(--ink-900);color:var(--ink-100);font:14px/1.45 var(--sans);overflow:hidden;
-  display:grid;grid-template-rows:auto 2px 1fr auto;user-select:none}
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 2px minmax(0,1fr) auto;user-select:none}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 button:disabled{cursor:not-allowed;opacity:.4}
 input,textarea{font:inherit;color:var(--ink-100);background:var(--ink-850);border:1px solid var(--ink-700);
@@ -23,23 +25,20 @@ input:focus,textarea:focus{border-color:var(--ember-line);box-shadow:0 0 0 3px v
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--ink-700);border-radius:8px}
 
 /* ---------- top bar ---------- */
-.top{display:flex;align-items:center;gap:18px;padding:0 16px;height:58px;background:var(--ink-950)}
-.brand{display:flex;align-items:center;gap:10px;min-width:226px}
-.mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;
-  background:radial-gradient(circle at 30% 25%,var(--ember-2),var(--ember) 60%,#9e1d08);box-shadow:0 0 18px rgba(236,48,19,.45)}
-.mark svg{width:17px;height:17px}
+.top{display:flex;align-items:center;gap:16px;padding:0 16px;height:60px;background:var(--ink-950)}
+.tright{display:flex;align-items:center;gap:8px;flex:none}
+.brand{display:flex;align-items:center;gap:11px;min-width:196px}
+.mark{width:36px;height:36px;flex:none}
+.mark svg{width:36px;height:36px;display:block}
 .wordmark{line-height:1}
-.wordmark b{font-weight:900;font-size:16px;letter-spacing:-.2px}
-.wordmark b i{font-style:normal;color:var(--ember)}
-.wordmark small{display:flex;align-items:center;gap:6px;margin-top:4px;font:500 9.5px var(--mono);
-  letter-spacing:2.2px;color:var(--ink-300);text-transform:uppercase}
-.trcb{font:700 9px var(--mono);letter-spacing:1.6px;padding:2px 6px 2px 5px;border-radius:4px;
-  background:linear-gradient(90deg,var(--ember),var(--ember-2),#ffb36b,var(--ember));background-size:300% 100%;
-  -webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 6s linear infinite;
-  border:1px solid rgba(236,48,19,.35);text-shadow:0 0 12px rgba(236,48,19,.25)}
-@keyframes shimmer{to{background-position:300% 0}}
+.wordmark b{font:700 19px var(--disp);letter-spacing:2.2px;color:var(--ink-100)}
+.wordmark b i{font-style:normal;color:var(--ember);letter-spacing:1.4px;margin-left:3px}
+.wordmark small{display:block;margin-top:4px;font:500 9px var(--mono);letter-spacing:2.2px;color:var(--ink-500);text-transform:uppercase}
 
-.tabs{display:flex;gap:4px;height:100%;align-items:stretch}
+.tabs{display:flex;gap:4px;height:100%;align-items:stretch;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+@media (max-width:1100px){.tabs{visibility:hidden}}  /* no room: the sidebar chips still filter */
+.tab{flex:none;white-space:nowrap}
 .tab{position:relative;padding:0 14px;font-weight:700;font-size:12.5px;letter-spacing:.8px;text-transform:uppercase;
   color:var(--ink-300);display:flex;align-items:center;gap:7px}
 .tab .n{font:600 10px var(--mono);color:var(--ink-500);background:var(--ink-800);padding:1px 6px;border-radius:9px}
@@ -71,7 +70,7 @@ input:focus,textarea:focus{border-color:var(--ember-line);box-shadow:0 0 0 3px v
 body.busy .beam{animation-duration:1.1s}
 
 /* ---------- layout ---------- */
-.main{display:grid;grid-template-columns:270px 1fr;min-height:0}
+.main{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:0}
 aside{border-right:1px solid var(--ink-800);display:flex;flex-direction:column;min-height:0;background:var(--ink-900)}
 .search{padding:14px;position:relative}
 .search svg{position:absolute;left:26px;top:25px;width:15px;color:var(--ink-500)}
@@ -87,6 +86,7 @@ aside{border-right:1px solid var(--ink-800);display:flex;flex-direction:column;m
 .status{font:700 9.5px var(--mono);letter-spacing:1px;text-transform:uppercase;padding:2px 7px;border-radius:5px;align-self:center}
 .status.testing{color:var(--warn);background:var(--warn-soft)}
 .status.verified{color:var(--ok);background:var(--ok-soft)}
+.status.untested{color:var(--ink-300);background:var(--ink-750)}
 .plat{font:700 9px var(--mono);letter-spacing:.8px;padding:1px 5px;border-radius:4px;margin-right:7px}
 .plat.qc{color:#7cc4ff;background:rgba(124,196,255,.12)}.plat.mtk{color:#ffcf5c;background:rgba(255,207,92,.12)}
 .seg{display:flex;gap:6px}.seg button{flex:1;padding:9px;border-radius:8px;border:1px solid var(--ink-700);font:600 12.5px var(--sans);color:var(--ink-300);text-transform:none;letter-spacing:0}
@@ -165,8 +165,8 @@ summary h4::before{content:"▸";color:var(--ink-500);transition:.15s}details[op
 
 .welcome{height:100%;display:grid;place-items:center;text-align:center;color:var(--ink-300)}
 .welcome h2{font-size:26px;font-weight:900;color:var(--ink-100);letter-spacing:-.5px;margin:14px 0 6px}
-.welcome .mark{width:56px;height:56px;margin:auto;border-radius:14px}
-.welcome .mark svg{width:30px;height:30px}
+.welcome svg{width:230px;height:230px;margin:0 auto -6px;display:block}
+.welcome p{max-width:460px;margin:0 auto 6px}
 
 /* ---------- status bar + console ---------- */
 .foot{display:flex;align-items:center;gap:16px;height:30px;padding:0 14px;background:var(--ink-950);border-top:1px solid var(--ink-800);font:500 11px var(--mono);color:var(--ink-500)}
@@ -196,19 +196,78 @@ summary h4::before{content:"▸";color:var(--ink-500);transition:.15s}details[op
 .toast{position:fixed;right:18px;bottom:44px;max-width:380px;padding:12px 14px;border-radius:10px;background:var(--ink-800);border:1px solid var(--ink-700);border-left:3px solid var(--ember);font-size:13px;transform:translateY(20px);opacity:0;transition:.2s;z-index:20}
 .toast.on{transform:none;opacity:1}
 .toast.ok{border-left-color:var(--ok)}
+
+/* ---------- v0.6: tools, views, chips, modals ---------- */
+.btn.sm{padding:6px 11px;font-size:12px;border-radius:7px}
+.btn.tb{padding:7px 12px;font-size:12.5px}
+.btn.id{background:var(--ember);color:#fff}.btn.id:not(:disabled):hover{background:#ff5530}
+.btn.danger{border:1px solid var(--ember);color:var(--ember);background:transparent}
+.btn.danger:not(:disabled):hover{background:var(--ember-soft)}
+.btn.danger.solid{background:var(--ember);color:#fff}.btn.danger.solid:not(:disabled):hover{background:#ff5530}
+.lnk{color:var(--ember-2);text-decoration:underline;font:inherit}
+.fchips{display:flex;gap:5px;padding:0 14px 10px;flex-wrap:wrap}
+.fchip{font:600 11px var(--mono);padding:4px 8px;border-radius:6px;border:1px solid var(--ink-750);color:var(--ink-300)}
+.fchip b{color:var(--ink-500);font-weight:600;margin-left:3px}
+.fchip.on{border-color:var(--ember-line);background:var(--ember-soft);color:var(--ink-100)}
+.search{padding-bottom:8px}
+.mut{color:var(--ink-300);font-size:12.5px;margin-bottom:10px}
+.y{color:var(--ok)}.n{color:var(--ember)}
+.note{border-left:3px solid var(--ember-2);background:var(--ink-850);border-radius:0 8px 8px 0;padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:var(--ink-300)}
+.note b{color:var(--ink-100)}.note.bad{border-color:var(--ember)}
+.empty{border:1px dashed var(--ink-700);border-radius:12px;padding:34px 20px;text-align:center;color:var(--ink-300)}
+.empty h3{font-size:18px;color:var(--ink-100);margin-bottom:6px}.empty p{max-width:470px;margin:0 auto 16px;font-size:13px}
+.panel.danger{border-color:var(--ember-line);box-shadow:inset 3px 0 0 var(--deep)}
+.panel p.legend,.panel .legend{margin:8px 0 0}
+.panel .actions{margin-top:12px}.panel .actions.l{justify-content:flex-start;flex-wrap:wrap}
+.panel code{font:12px var(--mono);background:var(--ink-800);padding:1px 5px;border-radius:4px}
+.betanote{font:500 11px var(--sans);letter-spacing:0;text-transform:none;color:var(--warn)}
+.chip.bad{color:var(--ember);border-color:var(--ember-line)}
+pre.lines{font:12px/1.5 var(--mono);color:var(--ink-300);background:var(--ink-900);border-radius:8px;padding:10px 12px;margin-top:10px;white-space:pre-wrap;user-select:text}
+.dotst{width:9px;height:9px;border-radius:50%;background:var(--ink-500);flex:none}
+.dotst.y,.dotst.green{background:var(--ok)}.dotst.n,.dotst.red{background:var(--ember)}.dotst.amber{background:var(--warn)}
+.status.st-green{color:var(--ok);background:var(--ok-soft)}.status.st-red{color:var(--ember);background:var(--ember-soft)}
+.status.st-amber{color:var(--warn);background:var(--warn-soft)}.status.st-n\/a{color:var(--ink-500);background:var(--ink-800)}
+.dn{width:190px;font:600 12.5px var(--mono)}
+.row .btn{flex:none}
+ul.plain{list-style:none;display:grid;gap:5px;font-size:13px;color:var(--ink-300)}
+ul.plain li::before{content:"✕";color:var(--ember);margin-right:9px;font-size:11px}
+.modal.cm{width:480px}
+.cm h2{margin-bottom:10px}.cmbody{font-size:13.5px;color:var(--ink-300);display:grid;gap:8px}
+.cmbody b{color:var(--ink-100)}.cmbody ul{padding-left:20px;font:600 13px var(--mono);color:var(--ink-100)}
+.cmtype{display:grid;gap:7px;margin-top:14px;font-size:12.5px;color:var(--ink-300)}.cmtype b{color:var(--ember-2)}
+.cmtype input{font:600 14px var(--mono)}
 </style>
 </head>
 <body>
 
 <header class="top">
   <div class="brand">
-    <div class="mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M13.5 2 4 13.5h6.2L9 22l10-12.2h-6.3z"/></svg></div>
-    <div class="wordmark"><b>IT-Conduit <i>Flash</i></b><small>repair suite <span class="trcb">By TRCB</span></small></div>
+    <div class="mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="60 60 600 600" role="img" aria-label="IT Conduit">
+  <circle cx="360" cy="360" r="296" fill="#0B0B0C"/>
+  <circle cx="360" cy="360" r="288" fill="none" stroke="#B21600" stroke-width="16"/>
+  <g transform="translate(360 360) scale(1.12) translate(-360 -360)"><g fill="none" stroke-linecap="square">
+    <line x1="170" y1="334" x2="270" y2="334" stroke="#8B8B93" stroke-width="9"/>
+    <line x1="170" y1="360" x2="270" y2="360" stroke="#8B8B93" stroke-width="9"/>
+    <line x1="170" y1="386" x2="270" y2="386" stroke="#8B8B93" stroke-width="9"/>
+    <line x1="450" y1="360" x2="550" y2="360" stroke="#FF3B0F" stroke-width="14"/>
+    <path d="M340,252 C312,252 304,262 304,290 L304,330 C304,348 296,358 280,360 C296,362 304,372 304,390 L304,430 C304,458 312,468 340,468" stroke="#FF3B0F" stroke-width="22" stroke-linejoin="round" stroke-linecap="butt"/>
+    <path d="M380,252 C408,252 416,262 416,290 L416,330 C416,348 424,358 440,360 C424,362 416,372 416,390 L416,430 C416,458 408,468 380,468" stroke="#FF3B0F" stroke-width="22" stroke-linejoin="round" stroke-linecap="butt"/>
+  </g>
+  <circle cx="150" cy="360" r="11" fill="#0B0B0C" stroke="#8B8B93" stroke-width="5"/>
+  <circle cx="570" cy="360" r="14" fill="#FF3B0F"/>
+  <circle cx="570" cy="360" r="24" fill="none" stroke="#FF3B0F" stroke-opacity=".35" stroke-width="3"/></g>
+</svg></div>
+    <div class="wordmark"><b>IT CONDUIT<i>Flash</i></b><small>bench flasher</small></div>
   </div>
   <nav class="tabs" id="brands"></nav>
-  <div class="spacer"></div>
-  <div class="pill" id="dev"><span class="dot"></span><span id="devtxt">No phone</span></div>
-  <button class="btn add" onclick="openModel()">＋ Add model</button>
+  <div class="tright">
+    <div class="pill" id="dev"><span class="dot"></span><span id="devtxt">No phone</span></div>
+    <button class="btn id tb" data-act="identify" title="Identify the connected phone (no firmware needed, writes nothing)">Identify</button>
+    <button class="btn ghost tb" data-act="view" data-v="history">History</button>
+    <button class="btn ghost tb" data-act="view" data-v="doctor">Doctor</button>
+    <button class="btn ghost tb" data-act="view" data-v="settings" title="Settings">⚙</button>
+    <button class="btn add tb" onclick="openModel()">＋ Model</button>
+  </div>
 </header>
 <div class="beam"></div>
 
@@ -218,15 +277,11 @@ summary h4::before{content:"▸";color:var(--ink-500);transition:.15s}details[op
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
       <input id="q" placeholder="Search model or code" oninput="renderList()">
     </div>
+    <div class="fchips" id="fchips"></div>
     <div class="list" id="list"></div>
   </aside>
 
-  <section class="content" id="content">
-    <div class="welcome"><div>
-      <div class="mark"><svg viewBox="0 0 24 24" fill="#fff"><path d="M13.5 2 4 13.5h6.2L9 22l10-12.2h-6.3z"/></svg></div>
-      <h2>Pick a model</h2><p>Only phones we've tested on the bench show up here.</p>
-    </div></div>
-  </section>
+  <section class="content" id="content"></section>
 </div>
 
 <footer class="foot">
@@ -254,14 +309,44 @@ summary h4::before{content:"▸";color:var(--ink-500);transition:.15s}details[op
   <datalist id="brandlist"></datalist>
   <div class="actions"><button class="btn ghost" onclick="closeModel()">Cancel</button><button class="btn primary" onclick="saveModel()">Save model</button></div>
 </div></div>
+<div class="veil" id="cmveil"><div class="modal cm" id="cm"></div></div>
 <div class="toast" id="toast"></div>
+<template id="badge-tpl"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" aria-label="IT Conduit Flash">
+  <defs>
+    <path id="icTop" d="M 106,360 A 254,254 0 0 1 614,360" fill="none"/>
+    <path id="icBot" d="M 106,360 A 254,254 0 0 0 614,360" fill="none"/>
+    <radialGradient id="icGlow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FF3B0F" stop-opacity=".10"/><stop offset=".55" stop-color="#FF3B0F" stop-opacity="0"/></radialGradient>
+  </defs>
+  <circle cx="360" cy="360" r="356" fill="#0B0B0C"/>
+  <circle cx="360" cy="360" r="356" fill="url(#icGlow)"/>
+  <circle cx="360" cy="360" r="352" fill="none" stroke="#B21600" stroke-width="8"/>
+  <circle cx="360" cy="360" r="330" fill="none" stroke="#FF3B0F" stroke-opacity=".45" stroke-width="1.5"/>
+  <text fill="#EDEBE8" font-family="'Chakra Petch',system-ui,sans-serif" font-size="50" font-weight="700" letter-spacing="10">
+    <textPath href="#icTop" startOffset="50%" text-anchor="middle">IT CONDUIT</textPath></text>
+  <text fill="#8B8B93" font-family="'JetBrains Mono',ui-monospace,monospace" font-size="30" font-weight="500" letter-spacing="14">
+    <textPath href="#icBot" startOffset="50%" text-anchor="middle">FLASH</textPath></text>
+  <g fill="none" stroke-linecap="square">
+    <line x1="150" y1="334" x2="270" y2="334" stroke="#8B8B93" stroke-width="7"/>
+    <line x1="150" y1="360" x2="270" y2="360" stroke="#8B8B93" stroke-width="7"/>
+    <line x1="150" y1="386" x2="270" y2="386" stroke="#8B8B93" stroke-width="7"/>
+    <line x1="450" y1="360" x2="574" y2="360" stroke="#FF3B0F" stroke-width="14"/>
+    <path d="M340,252 C312,252 304,262 304,290 L304,330 C304,348 296,358 280,360 C296,362 304,372 304,390 L304,430 C304,458 312,468 340,468" stroke="#FF3B0F" stroke-width="22" stroke-linejoin="round" stroke-linecap="butt"/>
+    <path d="M380,252 C408,252 416,262 416,290 L416,330 C416,348 424,358 440,360 C424,362 416,372 416,390 L416,430 C416,458 408,468 380,468" stroke="#FF3B0F" stroke-width="22" stroke-linejoin="round" stroke-linecap="butt"/>
+  </g>
+  <circle cx="126" cy="360" r="11" fill="#0B0B0C" stroke="#8B8B93" stroke-width="5"/>
+  <circle cx="598" cy="360" r="14" fill="#FF3B0F"/>
+  <circle cx="598" cy="360" r="24" fill="none" stroke="#FF3B0F" stroke-opacity=".35" stroke-width="3"/>
+</svg></template>
 
 <script>
-const S = {models:[], brand:"All", sel:null, sub:"flash", fw:null, checks:null, dev:null, port:null,
-           parts:{}, busy:false, step:"", arbRisk:false};
+const S = {models:[], brand:"All", filter:"all", sel:null, sub:"flash", view:"welcome", fw:null, checks:null, dev:null, port:null,
+           parts:{}, busy:false, toolJob:false, step:"", arbRisk:false,
+           t:{has_t:false}, ident:null, last:null, toolsUsed:false, dumpSel:{}, eraseSel:{}, cm:null};
 let api;
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TOOL_JOBS = new Set(["identify", "attach_loader", "read_partitions", "dump", "erase", "factory_reset", "seccfg", "reboot"]);
+const RANK = {verified:0, testing:1, untested:2};
 
 /* ---------------- boot ---------------- */
 async function boot(){
@@ -269,23 +354,32 @@ async function boot(){
   S.models = r.models; $("ver").textContent = "v" + r.version;
   if (r.warning) toast(r.warning);
   for (const [k, ok] of Object.entries(r.tools)) $("t-" + k)?.classList.add(ok ? "y" : (k === "arb" ? "x" : "n"));
-  renderBrands(); renderList(); poll(); setInterval(poll, 2000);
+  renderBrands(); renderChips(); renderList(); renderContent(); pollLoop();
+  if (window.mockPreview) window.mockPreview();
 }
 window.addEventListener("pywebviewready", () => { api = pywebview.api; boot(); });
-setTimeout(() => { if (!api) { api = window.mockApi; if (api) boot(); } }, 400);  // browser preview only
+setTimeout(() => { if (!api) { api = window.mockApi; if (api) boot(); } }, 400);  // browser preview only (?mock)
 
+/* 10 s only while a Flash job runs and no tools session exists; 2 s otherwise (a tools session needs to notice a re-plug) */
+function pollMs(busy, hasT){
+  return busy && !hasT ? 10000 : 2000;
+}
+async function pollLoop(){
+  try { await poll(); } catch (e) { /* the bridge can be briefly unavailable; try again */ }
+  setTimeout(pollLoop, pollMs(S.busy && !S.toolJob, !!S.t.has_t));
+}
 async function poll(){
   const r = await api.device();
   if (S.busy && r.busy === false) {  // a lost 'idle' event: resync from Python
-    S.busy = false; document.body.classList.remove("busy"); $("job").textContent = ""; renderModel();
+    S.busy = false; document.body.classList.remove("busy"); $("job").textContent = ""; if (S.view === "model" || S.view === "identify") renderContent();
   }
   if (S.busy) return;
-  if (S.port && r.port !== S.port && S.checks) { S.checks = null; if (S.sel) renderModel(); }  // phone unplugged/swapped
+  if (S.port && r.port !== S.port && S.checks) { S.checks = null; if (S.view === "model") renderModel(); }  // phone unplugged/swapped
   S.port = r.port; S.kind = r.kind;
   $("dev").classList.toggle("live", !!r.port);
   $("devtxt").textContent = !r.port ? "No phone" : r.kind === "MTK"
     ? r.port.split(" - ").pop() + " · " + r.port.split(" - ")[0] : "EDL · " + r.port.split(" - ")[0];
-  if (S.sel) renderFlashButtons();
+  if (S.view === "model" && S.sel) renderFlashButtons();
 }
 
 /* ---------------- brands + list ---------------- */
@@ -297,40 +391,93 @@ function renderBrands(){
      <span class="n">${b === "All" ? S.models.length : counts[b]}</span></button>`).join("");
   $("brandlist").innerHTML = Object.keys(counts).map(b => `<option value="${esc(b)}">`).join("");
 }
+function renderChips(){
+  const n = st => S.models.filter(m => m.status === st).length;
+  $("fchips").innerHTML = [["all", "All", S.models.length], ["verified", "Verified", n("verified")],
+    ["testing", "Testing", n("testing")], ["untested", "Untested", n("untested")]].map(([k, l, c]) =>
+    `<button class="fchip ${S.filter === k ? "on" : ""}" data-act="filter" data-v="${k}">${l} <b>${c}</b></button>`).join("");
+}
 function renderList(){
   const q = $("q").value.trim().toLowerCase();
-  const hits = S.models.filter(m => (S.brand === "All" || m.brand === S.brand) &&
-    (!q || [m.brand, m.name, ...(m.variants || []), m.chipset].join(" ").toLowerCase().includes(q)));
+  const hits = S.models.filter(m => (S.brand === "All" || m.brand === S.brand) && (S.filter === "all" || m.status === S.filter) &&
+    (!q || [m.brand, m.name, ...(m.variants || []), m.chipset].join(" ").toLowerCase().includes(q)))
+    .map((m, i) => [m, i]).sort((a, b) => (RANK[a[0].status] ?? 1) - (RANK[b[0].status] ?? 1) || a[1] - b[1]).map(x => x[0]);
   $("list").innerHTML = hits.length ? hits.map(m => `
     <button class="model ${S.sel === m.id ? "on" : ""}" data-act="pick" data-v="${esc(m.id)}">
       <div class="nm"><span>${esc(m.brand)}</span>${esc(m.name)}</div>
-      <span class="status ${m.status}">${m.status}</span>
+      <span class="status ${esc(m.status)}">${esc(m.status)}</span>
       <div class="codes">${m.platform === "mtk" ? '<b class="plat mtk">MTK</b>' : '<b class="plat qc">QC</b>'}${esc((m.variants || []).join(" · "))}</div>
     </button>`).join("")
-    : `<div class="empty-list">${q ? "Not on our list yet." : "No models yet."}<br><br>
+    : `<div class="empty-list">${q || S.filter !== "all" ? "No model matches." : "No models yet."}<br><br>
        <button class="btn add" onclick="openModel()">＋ Add model</button></div>`;
 }
 const model = () => S.models.find(m => m.id === S.sel);
 
-function pick(id){
+function pick(id, sub){
   if (S.sel !== id) { S.fw = null; S.checks = null; S.parts = {}; }  // a green check belongs to one model only
-  S.sel = id; renderList(); renderModel();
+  S.sel = id; S.view = "model"; if (sub) S.sub = sub; renderList(); renderContent();
 }
+function setView(v){ S.view = v; renderContent(); }
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   const d = el.dataset;
-  if (d.act === "brand") { S.brand = d.v; renderBrands(); renderList(); }
-  else if (d.act === "pick") pick(d.v);
-  else if (d.act === "part") togglePart(d.v, d.prot === "1");
-  else if (d.act === "restore") restore(d.path, JSON.parse(d.parts));
-  else if (d.act === "edit") openModel(d.v);
-  else if (d.act === "cancel") call(api.cancel());
+  const acts = {
+    brand: () => { S.brand = d.v; renderBrands(); renderList(); },
+    filter: () => { S.filter = d.v; renderChips(); renderList(); },
+    pick: () => pick(d.v),
+    "pick-tools": () => pick(d.v, "tools"),
+    sub: () => { S.sub = d.v; renderModel(); },
+    part: () => togglePart(d.v, d.prot === "1"),
+    restore: () => restore(d.path, JSON.parse(d.parts)),
+    edit: () => openModel(d.v),
+    cancel: () => call(api.cancel()),
+    view: () => setView(d.v),
+    identify: () => doIdentify(),
+    loader: () => attachLoader(d.v === "fw"),
+    "pick-loader": () => chooseLoader(),
+    readgpt: () => toolCall(api.read_partitions()),
+    dsel: () => { S.dumpSel[d.v] = !S.dumpSel[d.v]; renderModel(); },
+    esel: () => { S.eraseSel[d.v] = !S.eraseSel[d.v]; renderModel(); },
+    dump: () => doDump(),
+    erase: () => askErase(),
+    reset: () => askFactoryReset(),
+    seccfg: () => askSeccfg(d.v),
+    reboot: () => askReboot(d.v),
+    "cm-go": () => cmGo(),
+    "cm-cancel": () => closeCm(),
+    "open-report": () => call(api.open_report(d.path)),
+    "open-folder": () => call(api.open_folder(d.v)),
+    doctor: () => loadDoctor(),
+    beta: () => toggleBeta(),
+  };
+  if (acts[d.act]) acts[d.act]();
 });
 document.addEventListener("change", e => { if (e.target.dataset.act === "arb") S.arbRisk = e.target.checked; });
+document.addEventListener("input", e => {
+  if (e.target.dataset.act !== "cm-type" || !S.cm) return;
+  $("cm-go").disabled = e.target.value.trim().toLowerCase() !== S.cm.typed.toLowerCase();
+});
+
+/* ---------------- content router ---------------- */
+function renderContent(){
+  const v = S.view;
+  if (v === "model" && model()) return renderModel();
+  if (v === "identify") return renderIdentify();
+  if (v === "history") return renderHistory();
+  if (v === "doctor") return renderDoctor();
+  if (v === "settings") return renderSettings();
+  renderWelcome();
+}
+function renderWelcome(){
+  $("content").innerHTML = `<div class="welcome"><div>${$("badge-tpl").innerHTML}
+    <h2>Pick a model</h2><p>Or plug a phone in 9008 / BROM mode and press <b>Identify</b> - we will suggest the matching profiles.</p>
+    <p class="mut">Ctrl+K searches the list. Models marked <span class="status untested">untested</span> come from open-source data and have never been on our bench.</p></div></div>`;
+}
 
 /* ---------------- model page ---------------- */
 function renderModel(){
   const m = model(); if (!m) return;
+  const tabs = ["flash:Flash", "tools:Tools", "backup:Backup & Restore", "profile:Profile"];
   $("content").innerHTML = `
     <div class="hero">
       <div><div class="bl">${esc(m.brand)}</div><h1>${esc(m.name)}</h1>
@@ -338,14 +485,15 @@ function renderModel(){
           <span class="chip">${m.platform === "mtk" ? "MediaTek" : "Qualcomm"}</span>
           ${m.chipset ? `<span class="chip">${esc(m.chipset)}</span>` : ""}
           ${m.storage ? `<span class="chip">${esc(m.storage.toUpperCase())}</span>` : ""}
-          <span class="status ${m.status}">${m.status}</span></div></div>
+          <span class="status ${esc(m.status)}">${esc(m.status)}</span></div></div>
       ${m.edl_entry ? `<div class="hint"><b>${m.platform === "mtk" ? "BROM MODE" : "EDL MODE"}</b>${esc(m.edl_entry)}</div>` : ""}
     </div>
     <div class="subtabs">
-      ${["flash:Flash", "backup:Backup & Restore", "profile:Profile"].map(t => { const [k, l] = t.split(":");
-        return `<button class="subtab ${S.sub === k ? "on" : ""}" onclick="S.sub='${k}';renderModel()">${l}</button>`; }).join("")}
+      ${tabs.map(t => { const [k, l] = t.split(":");
+        return `<button class="subtab ${S.sub === k ? "on" : ""}" data-act="sub" data-v="${k}">${l}</button>`; }).join("")}
     </div>
     <div class="pane ${S.sub === "flash" ? "on" : ""}">${flashPane(m)}</div>
+    <div class="pane ${S.sub === "tools" ? "on" : ""}">${toolsPane(m)}</div>
     <div class="pane ${S.sub === "backup" ? "on" : ""}" id="bk">${backupPane()}</div>
     <div class="pane ${S.sub === "profile" ? "on" : ""}">${profilePane(m)}</div>`;
   renderFlashButtons();
@@ -354,12 +502,14 @@ function renderModel(){
 
 function flashPane(m){
   const fw = S.fw, ck = S.checks;
-  const fwVal = fw ? `<em>${esc(fw.name)}</em><br>${esc(fw.code || "no code")} · ${fw.storage.toUpperCase()} · ${esc(fw.loader)}` : "No firmware loaded";
+  const fwVal = fw ? `<em>${esc(fw.name)}</em><br>${esc(fw.code || "no code")} · ${esc(fw.storage.toUpperCase())} · ${esc(fw.loader)}` : "No firmware loaded";
   const phVal = ck ? (ck.passed ? "<em>Matches this firmware</em>" : "<em>Blocked</em> - see checks") +
       (ck.dev.cpu ? `<br>${esc(ck.dev.cpu)} · serial ${esc(ck.dev.serial || "?")}` : "")
+    : S.toolsUsed ? "<em>Read the phone again</em> - a Tools action ran since the last check"
     : isMtk() ? "Press <em>Read phone</em>, then: power off, hold <em>Vol+ &amp; Vol−</em>, plug USB"
     : (S.port ? "Phone in EDL - ready to read" : "Put the phone in EDL (9008)");
   return `
+  ${m.status === "untested" ? `<div class="note"><b>Untested profile.</b> From open-source data, never bench-tested. Every check still runs; the first good flash marks it verified.</div>` : ""}
   <div class="steps">
     <div class="step ${fw ? "done" : ""}"><div class="hd"><span class="num">1</span><h3>Firmware</h3></div>
       <div class="val">${fwVal}</div>
@@ -367,7 +517,7 @@ function flashPane(m){
     <div class="step ${ck ? (ck.passed ? "done" : "bad") : ""}"><div class="hd"><span class="num">2</span><h3>Phone</h3></div>
       <div class="val">${phVal}</div>
       <button class="btn ghost" id="b-read" onclick="readPhone()">Read phone</button>
-      ${isMtk() ? "" : `<label class="val" style="display:block;margin-top:8px;font-size:12px"><input type="checkbox" data-act="arb" ${S.arbRisk ? "checked" : ""}> I accept the ARB risk if it cannot be checked</label>`}</div>
+      ${isMtk() ? "" : `<label class="tick" style="margin-top:10px"><input type="checkbox" data-act="arb" style="width:auto;flex:none" ${S.arbRisk ? "checked" : ""}> I accept the ARB risk if it cannot be checked</label>`}</div>
     <div class="step"><div class="hd"><span class="num">3</span><h3>Flash</h3></div>
       <div class="val">Backs up <em>${esc((m.protect || []).slice(0, 3).join(", "))}</em> automatically, then writes ${fw ? "<em>" + countOn() + "</em> partitions" : "the firmware"} and reboots.</div></div>
   </div>
@@ -379,13 +529,13 @@ function flashPane(m){
   ${fw ? `<div class="panel"><h4>Partitions <span class="r">${countOn()} of ${fw.parts.length} selected</span></h4>
       <div class="parts">${fw.parts.map(p => { const prot = (m.protect || []).includes(p.label);
         return `<button class="part ${S.parts[p.label] ? "on" : ""} ${prot ? "prot" : ""}" data-act="part" data-v="${esc(p.label)}" data-prot="${prot ? 1 : 0}">
-          <span class="bx"></span><span><div class="t">${esc(p.label)}</div><div class="s">${p.mb} MB</div></span></button>`; }).join("")}</div>
+          <span class="bx"></span><span><div class="t">${esc(p.label)}</div><div class="s">${esc(p.mb)} MB</div></span></button>`; }).join("")}</div>
       <div class="legend"><span style="color:var(--ember)">■</span> = phone-unique data (IMEI, fingerprint, keys). Off by default and backed up before every flash. Untick <b>userdata</b> to keep the customer's data.</div>
       <div class="actions" style="margin-top:14px">
         <div class="prog ${S.busy ? "on" : ""}" id="prog"><div class="bar"><i></i></div><span id="progtxt">${esc(S.step || "")}</span></div>
         <button class="btn ghost" id="b-cancel" data-act="cancel" ${S.busy ? "" : "disabled"}>Cancel read</button>
         <button class="btn ghost" id="b-dry" onclick="doFlash(true)">Dry run</button>
-        <button class="btn primary big" id="b-flash" onclick="doFlash(false)">⚡ Flash</button></div></div>` : ""}`;
+        <button class="btn primary big" id="b-flash" onclick="doFlash(false)">Flash</button></div></div>` : ""}`;
 }
 const countOn = () => Object.values(S.parts).filter(Boolean).length;
 const isMtk = () => model()?.platform === "mtk";
@@ -397,6 +547,198 @@ function renderFlashButtons(){
   set("b-flash", ready); set("b-dry", ready);
 }
 
+/* ---------------- Tools sub-tab ---------------- */
+const SOON = `<span class="betanote">Beta - turn on in <button class="lnk" data-act="view" data-v="settings">Settings</button></span>`;
+function panel(title, right, body, cls){ return `<div class="panel ${cls || ""}"><h4>${title}${right ? `<span class="r">${right}</span>` : ""}</h4>${body}</div>`; }
+function labelPicker(labels, sel, act, sizes, prot){
+  return `<div class="parts">${labels.map(l => `<button class="part ${sel[l] ? "on" : ""} ${prot ? "prot" : ""}" data-act="${act}" data-v="${esc(l)}">
+    <span class="bx"></span><span><div class="t">${esc(l)}</div><div class="s">${fmtSize(sizes[l])}</div></span></button>`).join("")}</div>`;
+}
+function fmtSize(b){ if (b == null) return ""; return b >= 2**30 ? (b / 2**30).toFixed(1) + " GB" : b >= 2**20 ? Math.round(b / 2**20) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB"; }
+
+function toolsPane(m){
+  const t = S.t, id = S.ident;
+  if (!t.has_t) return `<div class="empty"><h3>Identify the phone first</h3>
+    <p>Tools work on the phone that is plugged in right now, not on the model page. Put it in ${m.platform === "mtk" ? "BROM / preloader" : "EDL (9008)"} and press Identify.
+    It needs no firmware and writes nothing.</p><button class="btn primary" data-act="identify" ${S.busy ? "disabled" : ""}>Identify phone</button></div>`;
+  const mism = t.platform !== (m.platform || "qualcomm");
+  const off = S.busy || mism;
+  const chip = id?.info?.chip;
+  const idBody = `<dl class="kv"><dt>Chip</dt><dd>${esc(chip || "unknown")} <span class="mut">${t.platform === "mtk" ? "MediaTek" : "Qualcomm"}</span></dd>
+    <dt>Serial</dt><dd>${esc(id?.info?.serial || "-")}</dd>
+    <dt>Identity</dt><dd>${t.anchor ? '<span class="y">confirmed - destructive tools can check it is the same phone</span>' : '<span class="n">not confirmed - read-only tools only</span>'}</dd></dl>`;
+  const isQc = t.platform === "qualcomm";
+  const sizes = t.sizes || {};
+  const dsel = t.labels.filter(l => S.dumpSel[l]).length;
+  const esel = (t.erasable || []).filter(l => S.eraseSel[l]);
+  const att = t.attached;
+  return `
+  ${mism ? `<div class="note bad"><b>Platform mismatch.</b> The connected phone is ${esc(t.platform === "mtk" ? "MediaTek" : "Qualcomm")}, this model page is ${esc(m.platform === "mtk" ? "MediaTek" : "Qualcomm")}. Tools are disabled.</div>` : ""}
+  ${panel("Identified phone", `<button class="btn ghost sm" data-act="identify" ${S.busy ? "disabled" : ""}>Identify again</button>`, idBody)}
+  ${isQc ? panel("Loader", att ? '<span class="y">attached</span>' : "needed for read / erase / reboot",
+      `<p class="mut">Firehose tools need a loader. Loaders are never downloaded. After Identify, <b>unplug and re-plug the phone in 9008</b>, then attach.</p>
+       <div class="actions l"><button class="btn ghost" data-act="loader" data-v="fw" ${off || !S.fw ? "disabled" : ""}>Use the loaded firmware's loader</button>
+       <button class="btn ghost" data-act="pick-loader" ${off ? "disabled" : ""}>Choose loader…</button></div>`)
+    : panel("Partition table", att ? '<span class="y">read</span>' : "needed for dump / erase",
+      `<p class="mut">MediaTek needs one handshake to list partitions. The tool checks it is the same phone before anything else.</p>
+       <div class="actions l"><button class="btn ghost" data-act="readgpt" ${off ? "disabled" : ""}>Read partition table</button></div>`)}
+  ${panel("Read partitions", att ? `${dsel} of ${t.labels.length} selected` : "attach first",
+      att ? labelPicker(t.labels, S.dumpSel, "dsel", sizes) + `<div class="legend">Saved to <b>Documents / dumps</b> with a manifest. Each file is checked against the partition size. userdata is off by default.</div>
+        <div class="actions"><button class="btn primary" data-act="dump" ${off || !dsel ? "disabled" : ""}>Read selected</button></div>`
+        : `<p class="mut">No partition list yet.</p>`)}
+  ${panel("Erase partition", t.beta ? "beta" : SOON,
+      `${att && t.beta ? ((t.erasable || []).length ? labelPicker(t.erasable, S.eraseSel, "esel", sizes) : `<p class="mut">This phone has no partition on the erasable list.</p>`) : ""}
+       <p class="legend">Only user-data partitions can be erased (userdata, metadata, md_udc, cache, misc). Account locks, IMEI / identity data and the boot chain can never be erased by this tool.</p>
+       <div class="actions"><button class="btn danger" data-act="erase" ${off || !t.beta || !att || !esel.length ? "disabled" : ""}>Erase ${esel.length ? esel.length + " selected…" : "…"}</button></div>`, "danger")}
+  ${panel("Factory reset", t.beta ? "beta" : SOON,
+      `<p class="mut">Erases <b>userdata</b> and, if present, <b>metadata</b>${t.platform === "mtk" ? " and md_udc" : ""}. Nothing else. An existing Google / account lock stays in force.</p>
+       <div class="actions"><button class="btn danger" data-act="reset" ${off || !t.beta || !att ? "disabled" : ""}>Factory reset…</button></div>`, "danger")}
+  ${t.platform === "mtk" ? panel("Bootloader lock", t.beta ? "beta" : SOON,
+      `<p class="mut">Unlock or lock with <code>mtk da seccfg</code>. seccfg, proinfo and devinfo are backed up first, then you reconnect the phone in BROM for the change.
+       <b>Unlock wipes user data on the next boot on most phones.</b> It does not bypass an account lock.</p>
+       <div class="actions"><button class="btn danger" data-act="seccfg" data-v="unlock" ${off || !t.beta || !att ? "disabled" : ""}>Unlock…</button>
+       <button class="btn danger" data-act="seccfg" data-v="lock" ${off || !t.beta || !att ? "disabled" : ""}>Lock…</button></div>`, "danger") : ""}
+  ${panel("Reboot", isQc && !att ? "attach a loader first" : "",
+      `<div class="actions l">${isQc
+        ? `<button class="btn ghost" data-act="reboot" data-v="reset" ${off || !att ? "disabled" : ""}>Reboot</button>
+           <button class="btn ghost" data-act="reboot" data-v="off" ${off || !att ? "disabled" : ""}>Power off</button>
+           <button class="btn ghost" data-act="reboot" data-v="edl" ${off || !att ? "disabled" : ""}>Reboot to EDL</button>`
+        : `<button class="btn ghost" data-act="reboot" data-v="reset" ${off || !t.anchor ? "disabled" : ""}>Reboot</button>
+           <button class="btn ghost" data-act="reboot" data-v="fastboot" ${off || !t.anchor ? "disabled" : ""}>Boot to fastboot</button>`}</div>
+       ${!isQc ? `<p class="legend">Boot to fastboot needs the phone in preloader mode (not BROM).</p>` : ""}`)}
+  ${resultPanel()}`;
+}
+function resultPanel(){
+  const r = S.last; if (!r) return "";
+  const labels = Object.entries(r.labels || {});
+  return panel("Last result", `<span class="verdict ${r.ok ? "y" : "n"}">${r.ok ? "OK" : "FAILED"}</span>`,
+    `<div class="kv"><dt>Action</dt><dd>${esc(r.action)}</dd>${r.error ? `<dt>Why</dt><dd class="n">${esc(r.error)}</dd>` : ""}
+      ${labels.length ? `<dt>Partitions</dt><dd>${labels.map(([k, v]) => `<span class="chip ${v === "failed" ? "bad" : ""}">${esc(k)}: ${esc(v)}</span>`).join(" ")}</dd>` : ""}</div>
+     ${(r.lines || []).length ? `<pre class="lines">${esc(r.lines.join("\n"))}</pre>` : ""}
+     <div class="actions l">${r.report ? `<button class="btn ghost sm" data-act="open-report" data-path="${esc(r.report)}">Open report</button>` : ""}
+       ${r.folder ? `<button class="btn ghost sm" data-act="open-folder" data-v="${r.action === "seccfg" ? "backups" : "dumps"}">Open folder</button>` : ""}</div>`);
+}
+
+/* ---------------- tools actions ---------------- */
+async function refreshT(){
+  S.t = await api.tool_state();
+  for (const l of S.t.labels || []) if (!(l in S.dumpSel)) S.dumpSel[l] = l !== "userdata";
+}
+async function toolCall(p){
+  const r = await p;
+  if (r && r.ok === false) { S.last = {ok: false, action: r.action || "action", error: r.error, lines: [], labels: {}}; toast(r.error); renderContent(); }
+}
+function doIdentify(){ toolCall(api.identify()); }
+function attachLoader(fromFw){ toolCall(api.attach_loader(null, fromFw)); }
+async function chooseLoader(){ const p = await api.pick_loader(); if (p) toolCall(api.attach_loader(p, false)); }
+function doDump(){ toolCall(api.dump(S.t.labels.filter(l => S.dumpSel[l]), S.sel)); }
+
+function openCm(o){
+  S.cm = o;
+  $("cm").innerHTML = `<h2>${esc(o.title)}</h2><div class="cmbody">${o.body}</div>
+    ${o.typed ? `<label class="cmtype"><span>Type <b>${esc(o.typed)}</b> to confirm</span><input data-act="cm-type" id="cm-in" autocomplete="off" spellcheck="false"></label>` : ""}
+    <div class="actions"><button class="btn ghost" data-act="cm-cancel">Cancel</button>
+    <button class="btn ${o.danger ? "danger solid" : "primary"}" id="cm-go" data-act="cm-go" ${o.typed ? "disabled" : ""}>${esc(o.label)}</button></div>`;
+  $("cmveil").classList.add("on"); (o.typed ? $("cm-in") : $("cm-go")).focus();
+}
+function closeCm(){ S.cm = null; $("cmveil").classList.remove("on"); }
+function cmGo(){ const o = S.cm; if (!o || $("cm-go").disabled) return; closeCm(); o.run(); }
+const li = a => `<ul>${a.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+function askErase(){
+  const m = model(), labels = S.t.erasable.filter(l => S.eraseSel[l]); if (!labels.length) return;
+  openCm({title: "Erase partitions", danger: true, typed: m.name, label: "Erase", body:
+    `<p>This will <b>permanently erase</b> on the connected phone:</p>${li(labels)}<p class="mut">The tool checks it is the same phone first. This cannot be undone.</p>`,
+    run: () => { toolCall(api.erase(labels, S.sel)); S.eraseSel = {}; }});
+}
+function askFactoryReset(){
+  const m = model();
+  openCm({title: "Factory reset", danger: true, typed: m.name, label: "Factory reset", body:
+    `<p>Erases <b>userdata</b> and <b>metadata</b>${S.t.platform === "mtk" ? " (and md_udc)" : ""} - all customer data on this phone. An account lock stays in force.</p>`,
+    run: () => toolCall(api.factory_reset(S.sel))});
+}
+function askSeccfg(action){
+  const m = model();
+  openCm({title: `Bootloader ${action}`, danger: true, typed: m.name, label: action === "unlock" ? "Unlock" : "Lock", body:
+    `<p>${action === "unlock" ? "<b>Unlocking wipes user data on the next boot on most phones.</b>" : "Locking can stop a phone from booting if its software was modified."}
+     seccfg, proinfo and devinfo are backed up first. Then reconnect the phone in BROM when asked.</p>`,
+    run: () => toolCall(api.seccfg(action, S.sel))});
+}
+function askReboot(mode){
+  const names = {reset: "Reboot the phone?", off: "Power the phone off?", edl: "Reboot the phone to EDL?", fastboot: "Boot the phone to fastboot?"};
+  openCm({title: names[mode], danger: false, typed: null, label: "Yes, do it", body: "<p>No data is changed.</p>", run: () => toolCall(api.reboot(mode, S.sel))});
+}
+
+/* ---------------- Identify view ---------------- */
+function renderIdentify(){
+  const d = S.ident;
+  if (!d) { $("content").innerHTML = `<div class="empty"><h3>Identify a phone</h3>
+    <p>Plug a phone in 9008 (Qualcomm) or BROM (MediaTek) and press Identify. It needs no firmware and writes nothing.</p>
+    <button class="btn primary" data-act="identify" ${S.busy ? "disabled" : ""}>Identify phone</button></div>`; return; }
+  const info = d.info || {}, sug = d.suggested || [];
+  $("content").innerHTML = `
+    <div class="hero"><div><div class="bl">${d.platform === "mtk" ? "MediaTek" : "Qualcomm"} · identified</div>
+      <h1>${esc(info.chip || "Unknown chip")}</h1>
+      <div class="chips">${info.vendor ? `<span class="chip">${esc(info.vendor)}</span>` : ""}${info.serial ? `<span class="chip">serial ${esc(info.serial)}</span>` : ""}</div></div>
+      <div class="hint"><b>NEXT</b>${d.ok ? "Unplug and re-plug the phone before the next step - Sahara was used up or the phone was left in Firehose." : "Fix the problem below, then press Identify again."}</div></div>
+    ${d.ok ? "" : `<div class="note bad"><b>Not identified.</b> ${esc(d.error || "")}</div>`}
+    ${panel("Details", `<button class="btn ghost sm" data-act="identify" ${S.busy ? "disabled" : ""}>Identify again</button>`,
+      `<div class="checks">${(d.lines || []).map(l => `<div class="ck y"><i>✓</i><span>${esc(l)}</span></div>`).join("") || '<p class="mut">No details.</p>'}</div>`)}
+    ${panel("Suggested models", sug.length ? `${sug.length} match` : "",
+      sug.length ? `<div class="rows">${sug.map(s => `<div class="row"><span><b>${esc(s.brand)}</b> ${esc(s.name)}</span>
+        <span class="status ${esc(s.status)}">${esc(s.status)}</span><span class="grow"></span>
+        <button class="btn ghost sm" data-act="pick" data-v="${esc(s.id)}">Open</button>
+        <button class="btn primary sm" data-act="pick-tools" data-v="${esc(s.id)}">Use Tools</button></div>`).join("")}</div>
+        <div class="legend">Nothing is selected for you - pick the profile that is really on the bench.</div>`
+      : `<p class="mut">No profile matches this chip yet. Add the model with <b>＋ Add model</b>, or use the Tools tab of any profile of the same platform.</p>`)}`;
+}
+
+/* ---------------- History / Doctor / Settings ---------------- */
+async function renderHistory(){
+  $("content").innerHTML = `<div class="hero"><div><div class="bl">Job reports</div><h1>History</h1></div>
+    <div class="hint"><b>EVERY JOB</b>Each flash, tool action and refusal leaves a report here - including the failed ones.</div></div>
+    <div class="actions l" style="margin-bottom:14px">
+      <button class="btn ghost sm" data-act="open-folder" data-v="reports">Open reports folder</button>
+      <button class="btn ghost sm" data-act="open-folder" data-v="dumps">Open dumps folder</button>
+      <button class="btn ghost sm" data-act="open-folder" data-v="backups">Open backups folder</button></div>
+    <div class="rows" id="hist"><div class="row"><span class="grow">Loading…</span></div></div>`;
+  const list = await api.history(); const el = $("hist"); if (!el || S.view !== "history") return;
+  el.innerHTML = list.length ? list.map(h => `<div class="row"><span class="dotst ${h.ok ? "y" : "n"}"></span>
+      <span class="verdict ${h.ok ? "y" : "n"}" style="width:62px">${h.ok ? "OK" : "FAILED"}</span><span>${esc(h.name.replace(/\.html$/, ""))}</span>
+      <span class="grow">${esc(new Date(h.mtime * 1000).toLocaleString())}</span>
+      <button class="btn ghost sm" data-act="open-report" data-path="${esc(h.path)}">Open</button></div>`).join("")
+    : `<div class="empty"><h3>No reports yet</h3><p>Flash a phone or use a tool and its report appears here.</p></div>`;
+}
+async function renderDoctor(){
+  $("content").innerHTML = `<div class="hero"><div><div class="bl">Health check</div><h1>Doctor</h1></div>
+    <div class="hint"><b>READ-ONLY</b>Looks at the tools, the data folder and the USB devices. It never talks to a phone.</div></div>
+    <div class="rows" id="doc"><div class="row"><span class="grow">Checking…</span></div></div>
+    <div class="actions l" style="margin-top:14px"><button class="btn ghost" data-act="doctor">Run again</button></div>`;
+  loadDoctor();
+}
+async function loadDoctor(){
+  const rows = await api.doctor(); const el = $("doc"); if (!el || S.view !== "doctor") return;
+  el.innerHTML = rows.map(r => `<div class="row"><span class="dotst ${esc(r.state)}"></span><b class="dn">${esc(r.name)}</b>
+    <span class="grow">${esc(r.detail)}</span><span class="status st-${esc(r.state)}">${esc(r.state)}</span></div>`).join("");
+}
+async function renderSettings(){
+  const s = await api.settings(); S.beta = !!s.beta_tools; if (S.view !== "settings") return;
+  $("content").innerHTML = `<div class="hero"><div><div class="bl">IT Conduit Flash</div><h1>Settings</h1></div></div>
+    ${panel("Beta tools - not bench-tested", S.beta ? '<span class="verdict n">ON</span>' : "off",
+      `<p class="mut">Erase, factory reset and MediaTek bootloader unlock / lock are fully built and tested against fake phones, but nobody has run them on a real phone yet. They stay off until you switch them on.</p>
+       <div class="actions l"><button class="btn ${S.beta ? "ghost" : "danger"}" data-act="beta">${S.beta ? "Turn beta tools off" : "Turn beta tools on…"}</button></div>`, "danger")}
+    ${panel("Not in this tool, on purpose", "",
+      `<ul class="plain"><li>Account-lock bypass (FRP, Google, Mi account)</li><li>IMEI write or repair</li><li>Carrier / network unlock</li><li>Key or keybox extraction</li><li>Erasing identity data, account locks or the boot chain</li></ul>
+       <div class="legend">The tool cannot verify who owns a phone, and several of these are illegal in many places.</div>`)}`;
+}
+function toggleBeta(){
+  if (S.beta) return setBeta(false);
+  openCm({title: "Turn on beta tools?", danger: true, typed: null, label: "Turn on", body:
+    "<p>Erase, factory reset and bootloader unlock / lock have <b>not been tested on a real phone</b>. A wrong move can wipe a customer's data. Continue?</p>",
+    run: () => setBeta(true)});
+}
+async function setBeta(on){ const r = await api.set_beta(on); S.beta = r.beta_tools; await refreshT().catch(() => {}); renderSettings(); toast(on ? "Beta tools are on" : "Beta tools are off", true); }
+
+/* ---------------- model-page panes ---------------- */
 function backupPane(){
   return `<div class="panel"><h4>EFS / persist backup</h4>
     <p style="color:var(--ink-300);font-size:13px;margin-bottom:12px">Saves IMEI (modemst1/2, fsg) and persist from the connected phone.
@@ -418,18 +760,18 @@ function profilePane(m){
     <dl class="kv"><dt>Variants</dt><dd>${esc((m.variants || []).join(", ") || "-")}</dd>
       <dt>Chipset</dt><dd>${esc(m.chipset || "-")}</dd><dt>${m.platform === "mtk" ? "HW code" : "SoC ID"}</dt><dd>${esc((m.platform === "mtk" ? m.hwcode : m.msm_id) || "learned on first good flash")}</dd>
       <dt>OEM ID</dt><dd>${esc(m.oem_id || "-")}</dd><dt>Storage</dt><dd>${esc((m.storage || "-").toUpperCase())}</dd>
-      <dt>Protected</dt><dd>${esc((m.protect || []).join(", "))}</dd><dt>Notes</dt><dd style="font-family:var(--sans)">${esc(m.notes || "-")}</dd></dl></div>
+      <dt>Protected</dt><dd>${esc((m.protect || []).join(", "))}</dd>${m.source ? `<dt>Source</dt><dd>${esc(m.source)}</dd>` : ""}<dt>Notes</dt><dd style="font-family:var(--sans)">${esc(m.notes || "-")}</dd></dl></div>
     <div class="panel"><h4>Bench log</h4><div class="rows">${log.length ? log.slice().reverse().map(l =>
       `<div class="row"><span>${esc(l.date)}</span><span class="grow">${esc(l.firmware)}</span><span style="color:var(--ok)">${esc(l.result)}</span></div>`).join("")
       : `<div class="row"><span class="grow">No flashes yet. The first good flash marks this model Verified.</span></div>`}</div></div>`;
 }
 
-/* ---------------- actions ---------------- */
+/* ---------------- flash actions ---------------- */
 async function chooseFw(){
   const p = await api.pick_firmware(); if (!p) return;
-  S.fw = null; S.checks = null; call(api.load_firmware(p, S.sel));
+  S.fw = null; S.checks = null; S.t = {has_t:false}; S.ident = null; call(api.load_firmware(p, S.sel));
 }
-function readPhone(){ S.checks = null; call(api.read_phone(S.sel, S.arbRisk)); }
+function readPhone(){ S.checks = null; S.toolsUsed = false; S.t = {has_t:false}; S.ident = null; call(api.read_phone(S.sel, S.arbRisk)); }
 function togglePart(label, prot){
   if (prot && !S.parts[label] && !confirm(`${label} holds phone-unique data (IMEI / fingerprint).\nFlashing it from a ROM can kill it. Turn it on anyway?`)) return;
   S.parts[label] = !S.parts[label]; renderModel();
@@ -454,23 +796,31 @@ window.onEvents = batch => {
   for (const [kind, d] of batch) {
     if (kind === "log") logLine(d);
     else if (kind === "step") { S.step = "Writing " + d; const t = $("progtxt"); if (t) t.textContent = S.step; }
-    else if (kind === "busy") { S.busy = true; document.body.classList.add("busy"); $("job").textContent = d + "…"; redraw = true; }
-    else if (kind === "idle") { S.busy = false; S.step = ""; document.body.classList.remove("busy"); $("job").textContent = ""; redraw = true; }
+    else if (kind === "busy") { S.busy = true; S.toolJob = TOOL_JOBS.has(d); document.body.classList.add("busy"); $("job").textContent = d + "…"; redraw = true; }
+    else if (kind === "idle") { S.busy = false; S.toolJob = false; S.step = ""; document.body.classList.remove("busy"); $("job").textContent = ""; redraw = true; }
     else if (kind === "error") toast(d);
     else if (kind === "firmware") {
-      S.fw = d; S.parts = {}; const prot = model()?.protect || [];
+      S.fw = d; S.parts = {}; S.t = {has_t:false}; S.ident = null; const prot = model()?.protect || [];
       d.parts.forEach(p => S.parts[p.label] = !prot.includes(p.label)); redraw = true;
     }
     else if (kind === "checks") { S.checks = d; redraw = true; }
+    else if (kind === "tool") { onTool(d); redraw = true; }
     else if (kind === "flashed") { toast(d.ok ? (d.dry ? "Dry run OK - nothing written (checks only)" : "Flash done - phone rebooting") : "Flash had errors - phone left in EDL, check Console", d.ok);
       if (d.ok && !d.dry) S.checks = null;  // phone changed: Read again before the next flash
       redraw = true; }
-    else if (kind === "models") { S.models = d; renderBrands(); renderList(); redraw = true; }
+    else if (kind === "models") { S.models = d; renderBrands(); renderChips(); renderList(); redraw = true; }
     else if (kind === "backups") { toast(d.made ? "Backup saved" : "Nothing to back up", !!d.made); loadBackups(); }
     else if (kind === "restored") toast(d.ok ? "Restored - reboot the phone" : "Restore had errors", d.ok);
   }
-  if (redraw && S.sel) renderModel();
+  if (redraw && (S.view === "model" || S.view === "identify")) renderContent();
 };
+async function onTool(d){
+  if (d.action === "identify") { S.ident = d; S.last = null; if (d.info) S.view = "identify"; if (!d.ok) toast(d.error); }
+  else { S.last = d; toast(d.ok ? `${d.action.replace("_", " ")} done` : d.error, d.ok); }
+  S.checks = null; S.toolsUsed = true;  // B1: after any Tools use the Flash path wants a fresh Read
+  try { await refreshT(); } catch (e) { toast("Could not read the tools state: " + e); }
+  renderContent();
+}
 function logLine(t){
   const pre = $("log"), at = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
   const s = document.createElement("span"); if (/error|fail|nak/i.test(t)) s.className = "e";
@@ -501,12 +851,80 @@ async function saveModel(){
     notes: $("f-notes").value, use_phone: $("f-use").checked,
     platform: document.querySelector("#f-plat button.on").dataset.v});
   if (!r.ok) return toast(r.error);
-  S.models = r.models; closeModel(); renderBrands(); pick(r.id); toast("Model saved", true);
+  S.models = r.models; closeModel(); renderBrands(); renderChips(); pick(r.id); toast("Model saved", true);
 }
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape") closeModel();
+  if (e.key === "Escape") { closeModel(); closeCm(); }
   if (e.ctrlKey && e.key === "k") { e.preventDefault(); $("q").focus(); }
 });
+
+/* ---------------- browser preview (index.html?mock&view=tools) - never active inside the app ---------------- */
+if (/[?&]mock\b/.test(location.search)) (function(){
+  const mk = (id, brand, name, status, platform, variants, extra) => ({id, brand, name, status, platform, variants, chipset: platform === "mtk" ? "MT6765" : "MSM8953",
+    protect: ["persist", "modemst1", "modemst2", "fsg", "fsc", "ocdt"], log: [], ...extra});
+  let M = [mk("oppo-a3s", "Oppo", "A3s", "verified", "qualcomm", ["CPH1803", "CPH1853"], {msm_id: "0x0460e1", storage: "emmc", edl_entry: "Power off, hold Vol+ & Vol−, plug USB (9008)",
+      log: [{date: "2026-12-01", firmware: "CPH1803EX_11_A.34.ofp", result: "ok"}]}),
+    mk("xiaomi-redmi-6", "Xiaomi", "Redmi 6", "testing", "mtk", ["M1804C3DG"], {hwcode: "0x766", edl_entry: "Power off, hold Vol+ & Vol−, plug USB (BROM)"}),
+    mk("oneplus-one", "OnePlus", "One", "untested", "qualcomm", [], {msm_id: "0x7bc0e1", source: "bkerler/Loaders@f0cbefa"}),
+    mk("realme-c2", "Realme", "C2", "untested", "qualcomm", ["RMX1941"], {msm_id: "0x0460e1"}),
+    mk("samsung-a10", "Samsung", "Galaxy A10", "untested", "mtk", ["SM-A105F"], {hwcode: "0x766"}),
+    mk("vivo-y91", "Vivo", "Y91", "untested", "mtk", ["1816"], {hwcode: "0x766"}),
+    mk("nokia-6", "Nokia", "6.1", "untested", "qualcomm", [], {msm_id: "0x0460e1"})];
+  const LABELS = ["boot", "cache", "metadata", "misc", "modem", "persist", "recovery", "system", "userdata"];
+  const SIZES = {boot: 33554432, cache: 134217728, metadata: 16777216, misc: 1048576, modem: 92274688, persist: 33554432, recovery: 33554432, system: 3221225472, userdata: 12000000000};
+  let T = {has_t: true, platform: "qualcomm", beta: false, anchor: true, attached: true, labels: LABELS, sizes: SIZES, erasable: ["cache", "metadata", "misc", "userdata"]};
+  const IDENT = {ok: true, action: "identify", platform: "qualcomm", info: {chip: "MSM8953", vendor: "Oppo", serial: "0x1a2b3c4d", msm: 0x0460e1},
+    lines: ["SoC 0x0460e1 = MSM8953", "Serial 0x1a2b3c4d", "Re-plug the phone before the next step"],
+    suggested: [{id: "oppo-a3s", brand: "Oppo", name: "A3s", status: "verified"}, {id: "realme-c2", brand: "Realme", name: "C2", status: "untested"},
+                {id: "nokia-6", brand: "Nokia", name: "6.1", status: "untested"}]};
+  const LAST = {ok: true, action: "dump", labels: {boot: "read", persist: "read"}, lines: [], folder: "x", report: "r.html", error: null};
+  let beta = false;
+  const ev = a => setTimeout(() => window.onEvents(a), 120);
+  window.mockApi = {
+    init: async () => ({app: "IT-Conduit Flash", version: "0.6.1", models: M, warning: "", tools: {edl: true, ofp: true, arb: false, mtk: true}}),
+    device: async () => ({port: "COM7 - Qualcomm HS-USB QDLoader 9008", kind: "EDL", busy: false}),
+    pick_firmware: async () => null, cancel: async () => ({ok: true}), load_firmware: async () => ({ok: true}), read_phone: async () => ({ok: true}),
+    flash: async () => ({ok: true}), backup_now: async () => ({ok: true}), backups: async () => [], restore: async () => ({ok: true}),
+    save_model: async () => ({ok: true, models: M, id: "x"}),
+    identify: async () => { ev([["busy", "identify"], ["tool", IDENT], ["idle", "identify"]]); return {ok: true}; },
+    attach_loader: async () => ({ok: true}), read_partitions: async () => ({ok: true}), pick_loader: async () => null,
+    tool_state: async () => ({...T, beta}), erasable_labels: async () => T.erasable,
+    dump: async () => { ev([["busy", "dump"], ["tool", LAST], ["idle", "dump"]]); return {ok: true}; },
+    erase: async () => ({ok: false, error: beta ? "preview only" : "Beta tools are off"}), factory_reset: async () => ({ok: false, error: "Beta tools are off"}),
+    seccfg: async () => ({ok: false, error: "Beta tools are off"}), reboot: async () => ({ok: true}),
+    settings: async () => ({beta_tools: beta}), set_beta: async on => { beta = !!on; return {ok: true, beta_tools: beta}; },
+    history: async () => [
+      {name: "20261207_142210_1a2b3c4d_flash.html", path: "a", mtime: 1796653330, ok: true},
+      {name: "20261207_141502_1a2b3c4d_erase.html", path: "b", mtime: 1796652902, ok: false},
+      {name: "20261207_093011_deadbeef_dump.html", path: "c", mtime: 1796635811, ok: true},
+      {name: "20261206_171845_x_seccfg.html", path: "d", mtime: 1796577525, ok: false}],
+    open_report: async () => ({ok: true}), open_folder: async () => ({ok: true}),
+    doctor: async () => [
+      {name: "edl engine", state: "green", detail: "found"}, {name: "mtkclient engine", state: "green", detail: "found"},
+      {name: "ofp decrypt", state: "green", detail: "found"}, {name: "arbextract", state: "amber", detail: "not found (optional - ARB cannot be checked)"},
+      {name: "Data folder", state: "green", detail: "C:\\Users\\bench\\Documents\\IT-Conduit Flash is writable"},
+      {name: "Free space", state: "amber", detail: "3.8 GB free on the data drive"},
+      {name: "Qualcomm device", state: "green", detail: "VID:PID 05C6:9008 (EDL) - COM7 - Qualcomm HS-USB QDLoader 9008"},
+      {name: "UsbDk driver", state: "red", detail: "C:\\Windows\\Sysnative\\drivers\\UsbDk.sys missing"},
+      {name: "QDLoader / MTK driver", state: "green", detail: "Qualcomm HS-USB QDLoader 9008"}],
+  };
+  window.mockPreview = () => {
+    const v = new URLSearchParams(location.search).get("view");
+    const FW = {path: "x", name: "CPH1803EX_11_A.34.ofp", code: "CPH1803", storage: "emmc", loader: "prog_emmc_firehose_8953_ddr.mbn",
+      parts: ["modem", "sbl1", "persist", "modemst1", "boot", "system", "userdata"].map(l => ({label: l, mb: 64}))};
+    const prep = (id, sub) => { pick(id, sub); };
+    if (v === "flash") { prep("oppo-a3s", "flash"); S.fw = FW; FW.parts.forEach(p => S.parts[p.label] = !["persist", "modemst1"].includes(p.label)); S.port = "COM7 - Qualcomm HS-USB QDLoader 9008";
+      S.checks = {passed: true, dev: {cpu: "MSM8953", serial: "0x1a2b3c4d"}, items: [{ok: true, msg: "SoC 0x0460e1 = MSM8953"}, {ok: true, msg: "Firmware code CPH1803 is in this profile (CPH1803, CPH1853)"},
+        {ok: true, msg: "Loader matches the phone (HW_ID 000460E1, OEM 0051)"}, {ok: true, msg: "GPT of the phone equals the firmware layout"}]}; renderModel(); }
+    else if (v === "untested") { prep("oneplus-one", "flash"); S.toolsUsed = true; renderModel(); }
+    else if (v === "tools" || v === "confirm" || v === "toolsmtk") { prep(v === "toolsmtk" ? "xiaomi-redmi-6" : "oppo-a3s", "tools");
+      if (v === "toolsmtk") T = {...T, platform: "mtk", attached: false, labels: [], sizes: {}, erasable: []};
+      S.ident = IDENT; S.last = LAST; S.fw = FW; refreshT().then(() => { S.dumpSel.persist = true; S.dumpSel.boot = true; if (v === "confirm") { S.eraseSel.userdata = true; S.eraseSel.cache = true; beta = true; refreshT().then(() => { renderModel(); askErase(); }); } else renderModel(); }); }
+    else if (v === "toolsempty") { T = {has_t: false}; prep("oppo-a3s", "tools"); S.t = T; renderModel(); }
+    else if (v === "identify") { S.ident = IDENT; setView("identify"); }
+    else if (v === "history" || v === "doctor" || v === "settings") setView(v);
+  };
+})();
 </script>
 </body>
 </html>

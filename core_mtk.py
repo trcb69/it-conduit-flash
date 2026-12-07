@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import core
 
@@ -32,6 +33,15 @@ MTK_PIDS = {0x0003: "BROM", 0x2000: "Preloader", 0x2001: "DA", 0x20FF: "Preloade
 AUTH_RE = re.compile(r"Auth file is required|Send auth error|sla challenge|Error on running kamakiri", re.I)
 FAIL_RE = re.compile(r"Failed to write|Failed to dump|Couldn't detect partition|\bError\b|doesn't exist|Exception|"
                      r"Traceback|gives as many filenames", re.I)
+# AC-MTK-GATE triggers (mtkclient f591dcf). Pre-DA: xflash_lib.py:957, xmlflash/xml_lib.py:276, legacy/dalegacy_lib.py:562/685/743.
+STAGE1_RE = re.compile(r"Uploading (?:xflash|legacy) stage 1 from")
+# Backstop, best-effort: mtk_main.py:743 prints it right before handle_da_cmds (mtk_main.py:744); script mode never prints it.
+BACKSTOP_RE = re.compile(r"Handling da commands \.\.\.")
+# Tool failure strings (cited per line): DH:672 / DH:676 / XF:850 / XF:839 / XF:824,829 / XF:818 / v6.py:1082 / DH:687-689
+TOOL_FAIL_RE = re.compile(r"Failed to format|Couldn't detect partition|Error on writing seccfg|Unknown lockstate|"
+                          r"already unlocked or algo is unknown|Unknown seccfg partition header|SecCfg is empty|"
+                          r"Aborting|Failed to dump|Failed to write|\bError\b|Exception|Traceback", re.I)
+DA_WAIT_S = 90  # how long a run that follows a DA session waits for the user to unplug / re-enter BROM
 USER_REGIONS = ("EMMC_USER", "UFS_LU2")  # the user area, for both the layout check and the write filter
 
 
@@ -117,6 +127,81 @@ def detect_mtk_port() -> str | None:
             if f"0e8d:{pid:04x}" in out:
                 return f"USB - MTK {mode}"
     return None
+
+
+def detect_mtk_ports() -> list[dict]:
+    """Every device with VID 0x0E8D as {"desc", "pid"} (detect_mtk_port stays as it was for v0.5.0 callers)."""
+    found: list[dict] = []
+    try:
+        from serial.tools import list_ports
+        found = [{"desc": f"{p.device} - MTK {MTK_PIDS.get(p.pid, hex(p.pid or 0))}", "pid": p.pid or 0}
+                 for p in list_ports.comports() if p.vid == MTK_VID]
+    except Exception:
+        pass
+    if found:
+        return found
+    try:
+        import usb.core
+        found = [{"desc": f"USB - MTK {MTK_PIDS.get(d.idProduct, hex(d.idProduct))}", "pid": d.idProduct}
+                 for d in usb.core.find(find_all=True, idVendor=MTK_VID)]
+    except Exception:
+        pass
+    if found:
+        return found
+    if shutil.which("lsusb"):
+        out = subprocess.run(["lsusb"], capture_output=True, text=True, timeout=15).stdout.lower()
+        found = [{"desc": f"USB - MTK {MTK_PIDS.get(int(m, 16), '0x' + m)}", "pid": int(m, 16)}
+                 for m in re.findall(r"0e8d:([0-9a-f]{4})", out)]
+    return found
+
+
+def da_refusal(wait: int = 0, log=print) -> str | None:
+    """AC-MTK-GATE DA-reinit closure: a phone already in DA (PID 0x2001) or with an unknown PID could skip the
+    ME_ID/stage-1 lines. wait > 0 = poll that long for the user to unplug it (the run follows a DA session)."""
+    end = time.monotonic() + wait
+    announced = False
+    while True:
+        if any(p["pid"] == 0x2001 or p["pid"] not in MTK_PIDS for p in detect_mtk_ports()):
+            if time.monotonic() >= end:
+                return "Phone is in DA mode - unplug, power off and re-enter BROM/preloader"
+            if not announced:
+                log("[mtk] phone is still in DA mode - unplug it, power off and re-enter BROM/preloader")
+                announced = True
+            time.sleep(1)
+            continue
+        return None
+
+
+def run_guarded(cmd: list[str], log, cwd: str, expect_serial: str | None, expect_hwcode: int | None = None,
+                readonly: bool = False, stdin_text: str | None = None) -> tuple[int, str]:
+    """core.run + the identity guard. 99 = other phone/chip, 98 = data transfer or no ME_ID, 97 = the DA is about
+    to start (stage-1 / 'Handling da commands') and no ME_ID equal to the expected one was seen first."""
+    state = {"meid": False}
+
+    def guard(line: str):
+        m = re.search(r"ME_ID:\s*([0-9A-F]+)", line, re.I)
+        if m:
+            state["meid"] = True
+            if m.group(1).upper()[:16] != expect_serial:
+                log("[guard] DIFFERENT PHONE connected - stopped before writing anything")
+                return 99
+        m = re.search(r"HW code:\s*0x([0-9a-f]+)", line, re.I)
+        if m and expect_hwcode is not None and int(m.group(1), 16) != expect_hwcode:
+            log("[guard] different chip connected - stopped before writing anything")
+            return 99
+        if not state["meid"] and (STAGE1_RE.search(line) or BACKSTOP_RE.search(line)):
+            log("[guard] phone identity (ME_ID) not confirmed before the DA started - stopped, nothing was done")
+            return 97
+        if not state["meid"] and re.search(r"\bWrote\b|Writing|Dumping|Dumped", line):
+            log("[guard] phone identity (ME_ID) not seen before data transfer - stopped")
+            return 98
+        return None
+    rc, out = core.run(cmd, log, cwd=cwd, readonly=readonly, idle=None, on_line=guard if expect_serial else None,
+                       stdin_text=stdin_text)
+    if expect_serial and not state["meid"] and rc not in (97, 98, 99):
+        log("[guard] phone identity (ME_ID) was never reported - treating the run as failed")
+        return 98, out
+    return rc, out
 
 
 def parse_mtk_info(text: str) -> dict:
@@ -237,33 +322,22 @@ class MtkSession:
                           for e in self.entries]}
 
     # --- mtkclient runner (cwd = firmware dir so paths never contain spaces: mtk's script mode splits on spaces)
-    def mtk(self, args: list[str], expect_serial: str | None = None) -> tuple[int, str]:
+    def mtk(self, args: list[str], expect_serial: str | None = None, da_wait: int = 0) -> tuple[int, str]:
         cmd = MTK_ARGV + args
         if self.loader:
             cmd.append(f"--preloader={os.path.basename(self.loader)}")
-        state = {"meid": False}
-
-        def guard(line: str):
-            m = re.search(r"ME_ID:\s*([0-9A-F]+)", line, re.I)
-            if m:
-                state["meid"] = True
-                if m.group(1).upper()[:16] != expect_serial:
-                    self.log("[guard] DIFFERENT PHONE connected - stopped before writing anything")
-                    return 99
-            m = re.search(r"HW code:\s*0x([0-9a-f]+)", line, re.I)
-            if m and "hwcode" in self.dev and int(m.group(1), 16) != self.dev["hwcode"]:
-                self.log("[guard] different chip connected - stopped before writing anything")
-                return 99
-            if not state["meid"] and re.search(r"\bWrote\b|Writing|Dumping|Dumped", line):
-                self.log("[guard] phone identity (ME_ID) not seen before data transfer - stopped")
-                return 98
-            return None
-        rc, out = core.run(cmd, self.log, cwd=self.fwdir, readonly=args[0] == "printgpt" or self._ro,
-                           idle=None, on_line=guard if expect_serial else None)
-        if expect_serial and not state["meid"] and rc not in (98, 99):
-            self.log("[guard] phone identity (ME_ID) was never reported - treating the run as failed")
-            return 98, out
-        return rc, out
+        if expect_serial:  # guarded flash-path run (N3): no stale DA-reinit state, and no phone still in DA
+            state = os.path.join(self.fwdir, ".state")
+            try:
+                if os.path.exists(state):
+                    os.remove(state)
+            except OSError as e:
+                raise RuntimeError("Could not clear mtkclient state file") from e
+            why = da_refusal(da_wait, self.log)
+            if why:
+                raise RuntimeError(why)
+        return run_guarded(cmd, self.log, self.fwdir, expect_serial, self.dev.get("hwcode"),
+                           readonly=args[0] == "printgpt" or self._ro)
 
     _ro = False  # set while a script contains only reads, so Cancel may stop it
 
@@ -346,7 +420,8 @@ class MtkSession:
             f.write(line + "\n")
         self._ro = True
         try:
-            rc, out = self.mtk(["script", os.path.basename(script)], expect_serial=self.dev.get("serial"))
+            rc, out = self.mtk(["script", os.path.basename(script)], expect_serial=self.dev.get("serial"),
+                               da_wait=DA_WAIT_S)
         finally:
             self._ro = False
         if rc != 0 or FAIL_RE.search(out):
@@ -377,6 +452,8 @@ class MtkSession:
                 and e["region"] in USER_REGIONS]
         pl = next((e for e in self.entries if e["label"] == "preloader"), None)
         write_pl = bool(pl and "preloader" not in skip and pl["region"].startswith("EMMC_BOOT"))
+        if pl and "preloader" not in skip and not write_pl:  # nit 4
+            self.log(f"[flash] preloader is ticked but NOT written: its region {pl['region']} is not EMMC_BOOT*")
         if not todo and not write_pl:
             raise RuntimeError("Nothing selected to write (all partitions skipped or none match the user area).")
         problems = self._file_problems(skip if write_pl else skip | {"preloader"})
@@ -410,9 +487,14 @@ class MtkSession:
         with open(script, "w") as f:
             f.write("\n".join(lines) + "\n")
         self.log("[mtk] backup verified. Reconnect the phone in BROM now (power off, hold keys, plug USB)")
-        rc, out = self.mtk(["script", os.path.basename(script)], expect_serial=self.dev.get("serial"))
+        try:
+            rc, out = self.mtk(["script", os.path.basename(script)], expect_serial=self.dev.get("serial"),
+                               da_wait=DA_WAIT_S)
+        except RuntimeError as e:  # refused before launch (N3): nothing was written
+            self.log(f"[flash] {e}")
+            return False
         bad = [l for l in out.splitlines() if FAIL_RE.search(l)]
-        if rc in (98, 99):
+        if rc in (97, 98, 99):
             bad.append("different phone or identity not confirmed")
         wrote = set(re.findall(r"Wrote (\S+) to sector", out))
         unconfirmed = [f for f in expect if f not in wrote]
@@ -421,3 +503,236 @@ class MtkSession:
         if bad:
             self.log("[flash] PROBLEMS:\n  " + "\n  ".join(bad[:10]))
         return rc == 0 and not bad
+
+
+# ------------------------------------------------------------------ v0.6 tools session
+# Public engine API (app/UI layer builds on this)
+#   detect_mtk_ports() -> [{"desc","pid"}]    every 0x0E8D device
+#   MtkToolsSession(log)  - separate from MtkSession; every run: fresh work dir as cwd, never --directory, runs through
+#                           run_guarded with expect_serial = anchor (AC-MTK-GATE)
+#     .identify() -> result              `mtk gettargetconfig` (no DA). anchor {me_id, hwcode}; no ME_ID => ok False, no
+#                                        anchor (dump still works, every destructive/reboot tool is refused)
+#     .read_partitions() -> result       guarded `mtk printgpt`; fills .gpt (needed by dump/erase/seccfg)
+#     .labels() -> list[str]
+#     .dump(labels) -> result            read-only; DATA/dumps/<serial>_<stamp>/ + manifest
+#     .erase(labels, allow_beta=False) / .factory_reset(allow_beta=False) -> result   (RuntimeError if beta off)
+#     .seccfg(action, allow_beta=False)  action unlock|lock; run 1 backup (seccfg/proinfo/devinfo), then run 2
+#     .reboot(mode)                      mode reset (guarded `mtk reset`) | fastboot (`mtk meta FASTBOOT`, preloader PID)
+#   There is no reconfirm(): identity is enforced inside every run by the guard (rc 97/98/99 -> ok False).
+def _gate_error(rc: int) -> str | None:
+    return {97: "Phone identity (ME_ID) was not confirmed before the DA started - stopped, nothing was done",
+            98: "Phone identity (ME_ID) not confirmed - stopped",
+            99: "DIFFERENT phone than the one identified - stopped"}.get(rc)
+
+
+def _fails(out: str) -> list[str]:
+    return [l.strip() for l in out.splitlines() if TOOL_FAIL_RE.search(l)][:8]
+
+
+class MtkToolsSession:
+    platform = "mtk"
+
+    def __init__(self, log=print):
+        self.log = log
+        self.dev: dict = {}
+        self.gpt: dict = {}
+        self.anchor: dict | None = None
+        self.opts: dict = {}
+
+    def labels(self) -> list[str]:
+        return sorted({k[1] for k in self.gpt})
+
+    def _launch_refusal(self, wait: int = 0) -> str | None:
+        ports = detect_mtk_ports()
+        if len(ports) > 1:
+            return "More than one phone connected - unplug the others"
+        return da_refusal(wait, self.log)
+
+    def _run(self, args: list[str], guarded: bool = True, da_wait: int = 0, stdin_text: str | None = None,
+             readonly: bool = False, keep=None) -> tuple[int, str]:
+        """One engine run in a fresh work dir. Raises RuntimeError when refused before launch. `keep(wd)` may move
+        result files out before the directory is deleted."""
+        why = self._launch_refusal(da_wait)
+        if why:
+            raise RuntimeError(why)
+        wd = core.make_workdir()
+        try:
+            if os.path.exists(os.path.join(wd, ".state")):
+                raise RuntimeError("Could not start: stale mtkclient state in the work folder")
+            rc, out = run_guarded(MTK_ARGV + args, self.log, wd, self.anchor["me_id"] if (guarded and self.anchor) else None,
+                                  self.anchor["hwcode"] if (guarded and self.anchor) else None,
+                                  readonly=readonly, stdin_text=stdin_text)
+            if keep:
+                keep(wd, rc, out)
+            return rc, out
+        finally:
+            core.remove_workdir(wd, self.log)
+
+    def _need_anchor(self, action: str) -> dict | None:
+        if not self.anchor:
+            return core.tool_result(action, error="No confirmed phone identity (ME_ID) - Identify first; "
+                                                  "destructive tools are not available for this phone")
+        return None
+
+    # ---- identify (no DA)
+    def identify(self) -> dict:
+        self.dev, self.gpt, self.anchor = {}, {}, None
+        try:
+            if not detect_mtk_ports():
+                return core.tool_result("identify", error="No phone in 9008 / BROM mode")
+            rc, out = self._run(["gettargetconfig"], guarded=False)
+        except RuntimeError as e:
+            return core.tool_result("identify", error=str(e))
+        dev = parse_mtk_info(out)
+        if "hwcode" not in dev:
+            return core.tool_result("identify", rc=rc, error="Phone did not answer (no BROM/preloader handshake)",
+                                    lines=_fails(out))
+        self.dev = dev
+        import chipdb
+        info = dict(dev, chip=chipdb.mtk_name(dev["hwcode"]))
+        lines = [f"HW code 0x{dev['hwcode']:04x} = {info['chip']}" if info["chip"] else f"HW code 0x{dev['hwcode']:04x}"]
+        if "sbc" in dev:
+            lines.append(f"Secure boot: SBC {dev['sbc']} . SLA {dev.get('sla')} . DAA {dev.get('daa')}")
+        if "serial" not in dev:
+            return core.tool_result("identify", rc=rc, lines=lines, info=info,
+                                    error="Phone did not report its ME_ID - destructive tools are not available for it")
+        self.anchor = {"me_id": dev["serial"], "hwcode": dev["hwcode"]}
+        lines.append(f"ME_ID {dev['serial']}")
+        return core.tool_result("identify", ok=True, rc=rc, lines=lines, info=info)
+
+    def read_partitions(self) -> dict:
+        try:
+            rc, out = self._run(["printgpt"], readonly=True)
+        except RuntimeError as e:
+            return core.tool_result("read_partitions", error=str(e))
+        gpt = core.parse_gpt(out)
+        err = _gate_error(rc)
+        if err or not gpt:
+            return core.tool_result("read_partitions", rc=rc, error=err or "Could not read the partition table",
+                                    lines=_fails(out))
+        self.gpt = gpt
+        return core.tool_result("read_partitions", ok=True, rc=rc, lines=[f"{len(gpt)} partitions"])
+
+    # ---- dump (read-only)
+    def _read_files(self, action: str, labels: list[str], dest) -> dict:
+        """Read labels into a work dir, size-check against the GPT, move to dest(). Result dict."""
+        names = {k[1] for k in self.gpt}
+        bad = [l for l in labels if not re.fullmatch(r"[\w.\-]+", l) or l not in names]
+        if bad or not labels:
+            return core.tool_result(action, error=f"Not on this phone: {', '.join(bad) or '(nothing selected)'}")
+        box: dict = {}
+
+        def keep(wd, rc, out):
+            good = [l for l in labels if os.path.isfile(os.path.join(wd, l + ".img"))
+                    and os.path.getsize(os.path.join(wd, l + ".img")) in
+                    {v for (_, n), v in self.gpt.items() if n == l}]
+            box["good"] = good
+            if rc == 0 and len(good) == len(labels) and not TOOL_FAIL_RE.search(out):
+                folder = dest()
+                os.makedirs(folder)
+                for l in labels:
+                    shutil.move(os.path.join(wd, l + ".img"), os.path.join(folder, l + ".img"))
+                core.write_manifest(folder, self.dev, self.platform, None)
+                box["folder"] = folder
+        try:
+            rc, out = self._run(["r", ",".join(labels), ",".join(f"{l}.img" for l in labels)], readonly=True, keep=keep)
+        except RuntimeError as e:
+            return core.tool_result(action, error=str(e))
+        res = {l: ("read" if "folder" in box else "failed") for l in labels}
+        if "folder" in box:
+            return core.tool_result(action, ok=True, rc=rc, labels=res, folder=box["folder"])
+        return core.tool_result(action, rc=rc, labels=res, lines=_fails(out),
+                                error=_gate_error(rc) or "Read incomplete or failed - nothing kept")
+
+    def dump(self, labels: list[str]) -> dict:
+        return self._read_files("dump", labels, lambda: core.unique_dump_dir(self.dev.get("serial", "mtk")))
+
+    # ---- erase / factory reset (beta)
+    def _erase_seq(self, action: str, labels: list[str]) -> dict:
+        res = {l: "not attempted" for l in labels}
+        names = {k[1] for k in self.gpt}
+        for l in labels:
+            why = core.erase_refusal(l) or (None if l in names else f"{l} is not on this phone")
+            if why:
+                return core.tool_result(action, labels=res, error=f"refused: {why}")
+        r = self._need_anchor(action)
+        if r or not labels:
+            return r or core.tool_result(action, labels=res, error="Nothing selected")
+        rc = None
+        for l in labels:
+            try:
+                rc, out = self._run(["e", l])  # user area only: no --parttype
+            except RuntimeError as e:
+                return core.tool_result(action, rc=rc, labels=res, error=str(e))
+            gate = _gate_error(rc)
+            if gate or rc != 0 or len(re.findall(r"Formatted sector", out)) != 1 or TOOL_FAIL_RE.search(out):
+                res[l] = "failed"
+                return core.tool_result(action, rc=rc, labels=res, lines=_fails(out),
+                                        error=gate or f"Erase of {l} failed - sequence stopped")
+            res[l] = "erased"
+        return core.tool_result(action, ok=True, rc=rc, labels=res)
+
+    def erase(self, labels: list[str], allow_beta: bool = False) -> dict:
+        if not allow_beta:
+            raise RuntimeError("Beta tools are off")
+        return self._erase_seq("erase", list(labels))
+
+    def factory_reset(self, allow_beta: bool = False) -> dict:
+        if not allow_beta:
+            raise RuntimeError("Beta tools are off")
+        names = {k[1] for k in self.gpt}
+        labels = [l for l in ("userdata", "metadata", "md_udc") if l in names]
+        if not any(l in labels for l in ("userdata", "metadata")):
+            return core.tool_result("factory_reset", error="Factory reset is not available: no userdata or metadata partition")
+        return self._erase_seq("factory_reset", labels)
+
+    # ---- seccfg unlock / lock (beta): run 1 = backup, run 2 = the change
+    def seccfg(self, action: str, allow_beta: bool = False) -> dict:
+        if not allow_beta:
+            raise RuntimeError("Beta tools are off")
+        if action not in ("unlock", "lock"):
+            return core.tool_result("seccfg", error="Action must be unlock or lock")
+        r = self._need_anchor("seccfg")
+        names = {k[1] for k in self.gpt}
+        if r or "seccfg" not in names:
+            return r or core.tool_result("seccfg", error="No seccfg partition on this phone")
+        labels = ["seccfg"] + [l for l in ("proinfo", "devinfo") if l in names]
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        bk = self._read_files("seccfg", labels, lambda: os.path.join(
+            core.DATA, "backups", f"{self.dev.get('serial', 'mtk')}_{stamp}_seccfg"))
+        if not bk["ok"]:
+            bk["error"] = f"Backup before seccfg failed - nothing was changed. {bk['error']}"
+            return bk
+        self.log("[mtk] backup verified. Reconnect the phone in BROM now (power off, hold keys, plug USB)")
+        try:  # stdin "\n": upstream input() gets an empty answer = cancel (XF:831-839, legacy.py:258-265)
+            rc, out = self._run(["da", "seccfg", action], da_wait=DA_WAIT_S, stdin_text="\n")
+        except RuntimeError as e:
+            return core.tool_result("seccfg", labels=bk["labels"], folder=bk["folder"], error=str(e))
+        gate = _gate_error(rc)
+        ok = rc == 0 and "Successfully wrote seccfg." in out and not TOOL_FAIL_RE.search(out)
+        err = None if ok else gate or ("unknown lock state - not changed" if "Unknown lockstate" in out
+                                       else "seccfg was not changed")
+        return core.tool_result("seccfg", ok=ok, rc=rc, labels=bk["labels"], folder=bk["folder"],
+                                lines=_fails(out), error=err)
+
+    # ---- reboot
+    def reboot(self, mode: str = "reset") -> dict:
+        if mode not in ("reset", "fastboot"):
+            return core.tool_result("reboot", error=f"Unknown reboot mode: {mode}")
+        r = self._need_anchor("reboot")
+        if r:
+            return r
+        try:
+            if mode == "fastboot":  # no DA, writes no flash: not run under the ME_ID gate (spec N10)
+                ports = detect_mtk_ports()
+                if len(ports) != 1 or ports[0]["pid"] not in (0x2000, 0x20FF):
+                    return core.tool_result("reboot", error="Boot to fastboot needs the phone in preloader mode")
+                rc, out = self._run(["meta", "FASTBOOT"], guarded=False)
+                ok = rc == 0 and "Successfully set meta mode : FASTBOOT" in out and not TOOL_FAIL_RE.search(out)
+            else:
+                rc, out = self._run(["reset"])
+                ok = rc == 0 and "Reset command was sent" in out and not TOOL_FAIL_RE.search(out)
+        except RuntimeError as e:
+            return core.tool_result("reboot", error=str(e))
+        return core.tool_result("reboot", ok=ok, rc=rc, lines=_fails(out),
+                                error=None if ok else _gate_error(rc) or "Reboot was not confirmed by the phone")

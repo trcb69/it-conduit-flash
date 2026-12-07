@@ -36,6 +36,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import xml.etree.ElementTree as ET
@@ -326,7 +327,9 @@ def check_ids(loader_ids: dict, dev: dict) -> list[tuple[bool, str]]:
     res = []
     if "msm" not in dev:
         return [(False, "Phone did not report HWID (Sahara failed) - wrong cable/driver or not in 9008")]
-    res.append((True, f"Phone HWID read: MSM 0x{dev['msm']:x}  OEM 0x{dev.get('oem', 0):04x}  "
+    import chipdb  # lazy, like core_mtk elsewhere in this file
+    chip = chipdb.qc_name(dev["msm"])
+    res.append((True, f"Phone HWID read: MSM 0x{dev['msm']:x}{f' = {chip}' if chip else ''}  OEM 0x{dev.get('oem', 0):04x}  "
                       f"MODEL 0x{dev.get('model', 0):04x}  {dev.get('cpu', '')}".rstrip()))
     if "msm" in loader_ids:
         ok = loader_ids["msm"] == dev["msm"]
@@ -440,17 +443,31 @@ atexit.register(cancel_readonly)  # release the COM port if the window is closed
 
 
 def run(cmd: list[str], log=print, cwd: str | None = None, readonly: bool = False, idle: int | None = None,
-        on_line=None) -> tuple[int, str]:
+        on_line=None, stdin_text: str | None = None) -> tuple[int, str]:
     """Run a child, stream its output to log. idle = kill after that many silent seconds (read-only use).
-    on_line(line) may return an int: the child is killed and that code returned."""
+    on_line(line) may return an int: the child is killed and that code returned.
+    stdin_text: None (default) = stdin is DEVNULL. Otherwise it is written and stdin is CLOSED before the output
+    is read, so an upstream input() gets that text once and then EOF (used only by the MTK seccfg call)."""
     log("$ " + " ".join(f'"{c}"' if " " in c else c for c in cmd))
     env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL if stdin_text is None else subprocess.PIPE,
                          text=True, encoding="utf-8", errors="replace", cwd=cwd or DATA,
                          creationflags=NO_WINDOW, env=env)
     job = _Job(p, readonly)
     with _JOBS_LOCK:
         _JOBS.append(job)
+    if stdin_text is not None:
+        try:
+            p.stdin.write(stdin_text)
+            p.stdin.flush()
+        except OSError:
+            pass  # child already exited; its output and rc tell the story
+        finally:
+            try:
+                p.stdin.close()
+            except OSError:
+                pass
     if idle:
         def watchdog():
             while p.poll() is None:
@@ -486,7 +503,7 @@ def run(cmd: list[str], log=print, cwd: str | None = None, readonly: bool = Fals
     return rc, "\n".join(lines)
 
 
-def edl(args: list[str], loader: str | None, opts: dict, log=print) -> tuple[int, str]:
+def edl(args: list[str], loader: str | None, opts: dict, log=print, cwd: str | None = None) -> tuple[int, str]:
     cmd = EDL_ARGV + args
     if loader:
         cmd.append(f"--loader={loader}")
@@ -497,7 +514,7 @@ def edl(args: list[str], loader: str | None, opts: dict, log=print) -> tuple[int
     if opts.get("projid"):
         cmd.append(f"--devicemodel={opts['projid']}")  # Oplus project id for setprojmodel auth (old OnePlus)
     ro = bool(args) and args[0] in ("printgpt", "r")
-    return run(cmd, log, readonly=ro, idle=(120 if args[0] == "printgpt" else 600) if ro else None)
+    return run(cmd, log, cwd=cwd, readonly=ro, idle=(120 if args[0] == "printgpt" else 600) if ro else None)
 
 
 class Session:
@@ -568,8 +585,10 @@ class Session:
         self.checks.append((len(dirs) <= 1, "Firmware has one image folder" if len(dirs) <= 1 else
                             "Firmware has rawprogram files in several folders - not supported, flash would be partial"))
         missing = missing_files(self.entries, PROTECT_ALL)
-        self.checks.append((not missing, "All firmware image files are present" if not missing
-                            else f"Firmware files missing/empty: {', '.join(missing[:6])}"))
+        # advisory only: the user may untick more at flash time; flash() keeps the hard stop with the real skip set
+        self.checks.append((True, "All firmware image files are present" if not missing
+                            else f"WARNING: firmware files missing/empty (blocks flash unless unticked): "
+                                 f"{', '.join(missing[:6])}"))
         self.checks.append(self._arb())
         if not any(e["filename"] and is_gpt_entry(e) for e in self.entries):
             self.log("[verify] note: OFP has no PrimaryGPT entry - phone's own partition table is kept")
@@ -643,7 +662,6 @@ class Session:
 
     def restore(self, bdir: str, labels: list[str]) -> bool:
         """Write backed-up partitions (persist / modemst / fsg ...) back to the phone."""
-        self.opts["dryrun"] = False
         ok = True
         for l in labels:
             img = os.path.join(bdir, l + ".img")
@@ -689,11 +707,12 @@ class Session:
                       self.loader, self.opts, self.log)
         # edl's qfil keeps going after a failed write and still prints "raw programming ok",
         # so judge by every line, and require a "programming <file> to partition" line per expected file.
+        # That line confirms the write was ATTEMPTED, not that it succeeded; failures are caught by `bad` above.
         bad = [l for l in out.splitlines()
                if re.search(r"doesn't exist|not found|\bfailed\b|ERROR|NAK|Couldn't", l, re.I)]
         seen = {re.split(r"[\\/]", m.group(1))[-1]
                 for m in re.finditer(r"\[qfil\] programming (.+?) to partition\(", out)}
-        expected = {e["filename"] for e in self.entries if e["filename"] and e["label"] not in skip}
+        expected = {os.path.basename(e["filename"]) for e in self.entries if e["filename"] and e["label"] not in skip}
         unconfirmed = sorted(expected - seen)
         if unconfirmed:
             bad.append(f"no programming confirmation for: {', '.join(unconfirmed[:8])}")
@@ -779,3 +798,338 @@ def list_backups(serial: str | None = None) -> list[dict]:
         parts = sorted(os.path.splitext(f)[0] for f in os.listdir(d) if f.endswith(".img"))
         out.append({"path": d, "name": name, "parts": parts})
     return out
+
+
+# --------------------------------------------------------------------------------------------
+# v0.6 Tools: erase rules, work directories, Qualcomm tools session
+#
+# Public engine API (documented for the app/UI layer)
+#   erase_refusal(label) -> str | None      None = may be erased; else the reason (fail-closed allow-list, no override)
+#   never_erase_reason(label) -> str | None second, independent deny check
+#   make_workdir() -> str / remove_workdir(path, log)   per-run empty cwd, never contains a space or comma
+#   tool_result(action, ...) -> dict        {"ok","action","rc","labels","lines","error","folder"} (+ "info" for identify)
+#   ToolsSession(log)  - Qualcomm tools session, separate from Session (never shares dev/gpt/loader/opts with it)
+#       .identify() -> result          no loader; stores anchor {serial, hwid?, pkhash?} from the Sahara banner;
+#                                      result["info"] = chip/vendor/serial/hwid/pkhash + raw ids
+#       .attach_loader(path, projid=None)  RAISES RuntimeError on no banner / different phone / no GPT; stores gpt
+#       .labels() -> list[str]         partition names read by attach_loader
+#       .reconfirm()                   RAISES unless it is provably the identified phone (called before every
+#                                      destructive/reboot/dump engine call)
+#       .dump(labels) -> result        read-only; files -> DATA/dumps/<serial>_<stamp>/ + manifest
+#       .erase(labels, allow_beta=False) / .factory_reset(allow_beta=False) -> result  (RuntimeError if beta off)
+#       .reboot(mode) -> result        mode in reset | off | edl; needs attach_loader first (firehose command)
+#   Refusals before any subprocess return ok=False results (rc None); they do not raise (except allow_beta=False).
+# --------------------------------------------------------------------------------------------
+ERASE_ALLOWED = frozenset({"userdata", "metadata", "md_udc", "cache", "misc"})
+NEVER_ERASE_LITERAL = frozenset({
+    # account lock
+    "frp", "config", "persistent", "persistdata",
+    # identity / IMEI / calibration
+    "persist", "modemst1", "modemst2", "fsg", "fsc", "nvram", "nvdata", "nvcfg", "protect1", "protect2", "proinfo",
+    "efs", "sec_efs", "oeminfo", "hw", "utags", "prodpersist", "cid", "oplusstanvbk", "oplusdycnvbk", "spunvm",
+    # security state / anti-theft
+    "seccfg", "devinfo", "mdtp", "secdata", "keystore",
+    # one-time / device-unique
+    "sec1", "secro", "otp", "efuse", "ocdt", "oppostanvbk", "oppodycnvbk"})
+BOOT_CHAIN = frozenset({
+    "sbl1", "sbl1bak", "xbl", "xbl_config", "abl", "aboot", "tz", "rpm", "hyp", "keymaster", "devcfg", "cmnlib",
+    "cmnlib64", "pmic", "aop", "qupfw", "storsec", "uefisecapp",
+    "preloader", "lk", "lk1", "lk2", "tee", "tee1", "tee2", "scp", "sspm", "spmfw", "mcupm", "gz", "gz1", "gz2",
+}) | frozenset(GPT_LABELS)
+
+
+def never_erase_reason(label: str) -> str | None:
+    import core_mtk  # lazy: core_mtk imports core at top level
+    raw = label.strip().lower()
+    norm = re.sub(r"_[ab]$", "", raw)
+    names = {raw, norm}
+    if (names & NEVER_ERASE_LITERAL or names & PROTECT_ALL or names & set(core_mtk.PROTECT_MTK)
+            or UNIQUE_RE.match(norm) or UNIQUE_RE.match(raw)):
+        return f"{label} is never erasable (account lock / identity / device-unique data)"
+    if names & BOOT_CHAIN:
+        return f"{label} is part of the boot chain"
+    return None
+
+
+def erase_refusal(label: str) -> str | None:
+    reason = never_erase_reason(label)
+    if reason:
+        return reason
+    if re.sub(r"_[ab]$", "", label.strip().lower()) not in ERASE_ALLOWED:
+        return f"{label} is not on the erasable list (userdata, metadata, md_udc, cache, misc)"
+    return None
+
+
+# a short no-space root as the last resort (e.g. C:\conduit_work) for benches whose DATA and TEMP paths have spaces
+SHORT_ROOT = os.path.join(os.path.splitdrive(os.path.abspath(HERE))[0] + os.sep, "conduit_work")
+
+
+def _clean(path: str) -> bool:
+    return " " not in path and "," not in path
+
+
+def make_workdir() -> str:
+    """Fresh empty cwd for one engine run. Prefers DATA/work; falls back to the temp dir, then to SHORT_ROOT."""
+    last = None
+    for base in (os.path.join(DATA, "work"), os.path.join(tempfile.gettempdir(), "conduit_work"), SHORT_ROOT):
+        if not _clean(base):
+            continue
+        try:
+            os.makedirs(base, exist_ok=True)
+            wd = tempfile.mkdtemp(prefix="conduit_", dir=base)
+        except OSError as e:
+            last = e
+            continue
+        if _clean(wd):
+            return wd
+    raise RuntimeError(f"No work folder without a space or comma in its path could be created ({last}) - "
+                       "move the data folder.")
+
+
+def remove_workdir(path: str, log=print) -> None:
+    try:
+        shutil.rmtree(path)
+    except OSError as e:
+        log(f"[warn] could not delete work folder {path}: {e}")
+
+
+def tool_result(action: str, ok: bool = False, rc: int | None = None, labels: dict | None = None,
+                lines: list[str] | None = None, error: str | None = None, folder: str | None = None, **extra) -> dict:
+    return {"ok": ok, "action": action, "rc": rc, "labels": labels or {}, "lines": lines or [], "error": error,
+            "folder": folder, **extra}
+
+
+# erase success text. edl's `e` prints "Erased <name> ..." and returns True even when the phone refused: FC:910 ignores
+# cmd_erase's return value and FC:911-914 print the line unconditionally; FH:714 / FH:748-756 log "Error:" first.
+# FC:915-916 is the "no such partition" failure.
+EDL_ERROR_RE = re.compile(r"Error:")
+EDL_ERASE_FAIL_RE = re.compile(r"Couldn't erase partition")
+EDL_RESET_FAIL_RE = re.compile(r"Reset failed:")  # FH:432
+
+
+def qc_erase_ok(label: str, rc: int, out: str) -> bool:
+    done = re.findall(rf"^\s*Erased (\S+) starting at sector", out, re.M)
+    return (rc == 0 and done == [label] and not EDL_ERROR_RE.search(out) and not EDL_ERASE_FAIL_RE.search(out))
+
+
+def _fail_lines(out: str, rx=EDL_ERROR_RE) -> list[str]:
+    return [l.strip() for l in out.splitlines() if rx.search(l) or "Couldn't" in l or "failed" in l.lower()][:8]
+
+
+class ToolsSession:
+    """Qualcomm tools session (Identify / dump / erase / reboot). Independent of Session (B1)."""
+    platform = "qualcomm"
+
+    def __init__(self, log=print):
+        self.log = log
+        self.dev: dict = {}
+        self.gpt: dict = {}
+        self.loader: str | None = None
+        self.anchor: dict | None = None
+        self.firehose_owned = False
+        self.opts: dict = {"serial": True} if os.name == "nt" else {}
+
+    # ---- plumbing
+    def _edl(self, args: list[str], loader: str | None = None) -> tuple[int, str]:
+        wd = make_workdir()
+        try:
+            return edl(args, loader, self.opts, self.log, cwd=wd)
+        finally:
+            remove_workdir(wd, self.log)
+
+    def _one_port(self) -> None:
+        n = len(detect_edl_ports())
+        if n == 0:
+            raise RuntimeError("No phone in 9008 / BROM mode")
+        if n > 1:
+            raise RuntimeError("More than one phone connected - unplug the others")
+
+    def labels(self) -> list[str]:
+        return sorted({k[1] for k in self.gpt})
+
+    # ---- identify (no loader, never writes)
+    def identify(self) -> dict:
+        self.dev, self.gpt, self.loader, self.anchor, self.firehose_owned = {}, {}, None, None, False
+        self.opts.pop("projid", None)
+        try:
+            self._one_port()
+        except RuntimeError as e:
+            return tool_result("identify", error=str(e))
+        rc, out = self._edl(["printgpt"])
+        dev = parse_edl_info(out)
+        if "serial" not in dev:  # banner present means 'serial' in parse_edl_info (legacy and Sahara V3 forms)
+            return tool_result("identify", rc=rc, error="No Sahara banner - re-plug the phone in 9008 and try again",
+                               lines=_fail_lines(out))
+        self.dev = dev
+        self.anchor = {k: dev[k] for k in ("serial", "hwid", "pkhash") if k in dev}
+        import chipdb
+        info = dict(dev, chip=chipdb.qc_name(dev["msm"]) if "msm" in dev else None,
+                    vendor=chipdb.qc_vendor(dev["oem"]) if "oem" in dev else None)
+        lines = [f"SoC 0x{dev['msm']:06x} = {info['chip']}" if info["chip"] and "msm" in dev
+                 else (f"SoC 0x{dev['msm']:06x}" if "msm" in dev else "SoC unknown"),
+                 f"Serial {dev['serial']}", "Re-plug the phone before the next step"]
+        return tool_result("identify", ok=True, rc=rc, lines=lines, info=info)
+
+    # ---- loader
+    def attach_loader(self, path: str, projid: str | None = None) -> None:
+        self.firehose_owned, self.gpt = False, {}
+        if not self.anchor:
+            raise RuntimeError("Identify the phone first")
+        if not os.path.isfile(path):
+            raise RuntimeError(f"Loader file not found: {path}")
+        self._one_port()
+        self.loader = path
+        if projid:
+            self.opts["projid"] = projid
+        else:
+            self.opts.pop("projid", None)
+        rc, out = self._edl(["printgpt"], loader=path)
+        dev, gpt = parse_edl_info(out), parse_gpt(out)
+        if "serial" not in dev:
+            raise RuntimeError("Re-plug the phone in 9008 and try again")
+        self._same_phone(dev)
+        if not gpt:
+            raise RuntimeError("The phone gave no partition table with that loader (wrong loader or auth needed)")
+        self.gpt, self.firehose_owned = gpt, True
+
+    def _same_phone(self, dev: dict) -> None:
+        for k, v in self.anchor.items():  # fail closed: a key the anchor has must be present and equal
+            if dev.get(k) != v:
+                raise RuntimeError("DIFFERENT phone than the one identified")
+
+    def reconfirm(self) -> None:
+        try:
+            self._one_port()
+            if not (self.anchor and self.loader and self.gpt):
+                raise RuntimeError("Identify the phone and attach a loader first")
+            rc, out = self._edl(["printgpt"], loader=self.loader)
+            dev, gpt = parse_edl_info(out), parse_gpt(out)
+            if not gpt:
+                raise RuntimeError("Phone did not answer - is it still in 9008? Identify again.")
+            if "serial" in dev:
+                self._same_phone(dev)
+                if gpt != self.gpt:
+                    raise RuntimeError("The phone's partition table changed since the loader was attached")
+            elif not (self.firehose_owned and gpt == self.gpt):
+                raise RuntimeError("Re-plug the phone in 9008 and Identify again")
+        except Exception:
+            self.firehose_owned = False
+            raise
+
+    def _need_loader(self) -> str | None:
+        if not (self.anchor and self.loader and self.gpt):
+            return "Attach a loader first (this is a firehose command)"
+        return None
+
+    def _guarded(self, action: str, fn, **kw) -> dict:
+        """Run fn() after reconfirm; refusals and mismatches become ok=False results (no engine call ran)."""
+        try:
+            self.reconfirm()
+        except RuntimeError as e:
+            return tool_result(action, error=str(e), **kw)
+        return fn()
+
+    # ---- dump (read-only)
+    def dump(self, labels: list[str]) -> dict:
+        err = self._need_loader()
+        names = {k[1] for k in self.gpt}
+        bad = [l for l in labels if not re.fullmatch(r"[\w.\-]+", l) or l not in names]
+        if err or bad or not labels:
+            return tool_result("dump", error=err or f"Not on this phone: {', '.join(bad) or '(nothing selected)'}")
+        res = {l: "failed" for l in labels}
+
+        def go():
+            wd = make_workdir()
+            try:
+                files = [f"{l}.img" for l in labels]
+                rc, out = edl(["r", ",".join(labels), ",".join(files)], self.loader, self.opts, self.log, cwd=wd)
+                good = []
+                for l, f in zip(labels, files):
+                    p = os.path.join(wd, f)
+                    sizes = {v for (_, n), v in self.gpt.items() if n == l}
+                    if os.path.isfile(p) and os.path.getsize(p) in sizes:  # size must equal the GPT length
+                        good.append(l)
+                if rc != 0 or EDL_ERROR_RE.search(out) or len(good) != len(labels):
+                    return tool_result("dump", rc=rc, labels={l: ("read" if l in good else "failed") for l in labels},
+                                       error="Dump incomplete or failed - nothing kept", lines=_fail_lines(out))
+                folder = self._unique_dump_dir()
+                os.makedirs(folder)
+                for f in files:
+                    shutil.move(os.path.join(wd, f), os.path.join(folder, f))
+                write_manifest(folder, self.dev, self.platform, None)
+                return tool_result("dump", ok=True, rc=rc, labels={l: "read" for l in labels}, folder=folder)
+            finally:
+                remove_workdir(wd, self.log)
+        return self._guarded("dump", go, labels=res)
+
+    def _unique_dump_dir(self) -> str:
+        return unique_dump_dir(self.dev.get("serial", "phone"))
+
+    # ---- erase / factory reset (beta)
+    def _erase_seq(self, action: str, labels: list[str]) -> dict:
+        err = self._need_loader()
+        names = {k[1] for k in self.gpt}
+        res = {l: "not attempted" for l in labels}
+        for l in labels:
+            why = erase_refusal(l) or (None if l in names else f"{l} is not on this phone")
+            if why:
+                return tool_result(action, labels=res, error=f"refused: {why}")
+        if err or not labels:
+            return tool_result(action, labels=res, error=err or "Nothing selected")
+        lines, rc = [], None
+        for l in labels:
+            try:
+                self.reconfirm()
+            except RuntimeError as e:
+                return tool_result(action, rc=rc, labels=res, error=str(e), lines=lines)
+            rc, out = self._edl(["e", l], loader=self.loader)
+            if not qc_erase_ok(l, rc, out):
+                res[l] = "failed"
+                return tool_result(action, rc=rc, labels=res, error=f"Erase of {l} failed - sequence stopped",
+                                   lines=_fail_lines(out))
+            res[l] = "erased"
+            lines.append(f"{l}: erased")
+        return tool_result(action, ok=True, rc=rc, labels=res, lines=lines)
+
+    def erase(self, labels: list[str], allow_beta: bool = False) -> dict:
+        if not allow_beta:
+            raise RuntimeError("Beta tools are off")
+        return self._erase_seq("erase", list(labels))
+
+    def factory_reset(self, allow_beta: bool = False) -> dict:
+        if not allow_beta:
+            raise RuntimeError("Beta tools are off")
+        names = {k[1] for k in self.gpt}
+        labels = [l for l in ("userdata", "metadata") if l in names]
+        if not labels:
+            return tool_result("factory_reset", error="Factory reset is not available: no userdata or metadata partition")
+        return self._erase_seq("factory_reset", labels)
+
+    # ---- reboot
+    def reboot(self, mode: str = "reset") -> dict:
+        extra = {"reset": [], "off": ["--resetmode=off"], "edl": ["--resetmode=edl"]}.get(mode)
+        if extra is None:
+            return tool_result("reboot", error=f"Unknown reboot mode: {mode}")
+        err = self._need_loader()
+        if err:
+            return tool_result("reboot", error=err)
+
+        def go():
+            rc, out = self._edl(["reset"] + extra, loader=self.loader)
+            ok = rc == 0 and "Reset succeeded." in out and not EDL_RESET_FAIL_RE.search(out)
+            if ok:
+                self.firehose_owned, self.gpt = False, {}
+            return tool_result("reboot", ok=ok, rc=rc, lines=_fail_lines(out, EDL_RESET_FAIL_RE),
+                               error=None if ok else "Reboot was not confirmed by the phone")
+        return self._guarded("reboot", go)
+
+
+def unique_dump_dir(serial: str) -> str:
+    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    base = os.path.join(DATA, "dumps", f"{serial}_{stamp}")
+    path, n = base, 1
+    while os.path.exists(path):
+        n += 1
+        path = f"{base}_{n}"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    return path

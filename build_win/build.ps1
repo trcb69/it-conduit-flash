@@ -23,6 +23,12 @@ function Invoke-Native([string]$What, [scriptblock]$Cmd) {
   if ($LASTEXITCODE -ne 0) { throw "$What failed (exit code $LASTEXITCODE)" }
 }
 
+# files the app and installer need from the repo itself (the .spec checks the same ones inside PyInstaller)
+foreach ($f in "data\chips_qc.json", "data\chips_mtk.json", "chipdb.py", "reports.py", "ui\fonts\fonts.css",
+               "THIRD_PARTY_NOTICES.md", "build_win\conduit.ico", "build_win\installer-welcome.bmp", "build_win\installer-header.bmp") {
+  if (-not (Test-Path "$Root\$f")) { throw "required file missing: $f" }
+}
+
 $B = "$Root\build_win"; $Src = "$B\src"; $Vendor = "$B\vendor"; $Redist = "$B\redist"
 New-Item -ItemType Directory -Force $Src, $Vendor, $Redist | Out-Null
 
@@ -82,6 +88,10 @@ Get-File "https://go.microsoft.com/fwlink/p/?LinkId=2124703" MicrosoftEdgeWebvie
 
 # 4. app -> dist\ITConduitFlash
 Invoke-Native "PyInstaller" { & $Py -m PyInstaller "$B\conduit.spec" --noconfirm --clean --distpath "$Root\dist" --workpath "$B\work" }
+# the packaged app must carry the chip tables and the fonts (read from _internal by chipdb.py and the UI)
+foreach ($f in "data\chips_qc.json", "data\chips_mtk.json", "ui\fonts\fonts.css", "ui\fonts\Archivo.woff2") {
+  if (-not (Test-Path "$Root\dist\ITConduitFlash\_internal\$f")) { throw "packaged app is missing $f" }
+}
 # smoke test: edl/mtk --help must exit 0 without a traceback; the OFP helpers get bad arguments, so only import errors count
 $Eng = "$Root\dist\ITConduitFlash\conduit-engine.exe"
 function Test-Engine($engArgs, [bool]$ExpectOk) {

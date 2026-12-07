@@ -1,4 +1,4 @@
-# Press "Run workflow" for a test build, or push a tag like v0.5.0 (the tag must match VERSION in app.py)
+# Press "Run workflow" for a test build, or push a tag like v0.6.1 (the tag must match VERSION in app.py)
 # -> tests run, the Windows installer is built, and on a tag it is attached to the Release with its SHA-256.
 name: Build Windows installer
 on:

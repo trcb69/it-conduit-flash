@@ -1,0 +1,606 @@
+{
+ "source": {
+  "repo": "bkerler/mtkclient",
+  "path": "mtkclient/config/brom_config.py",
+  "sha": "f591dcffa90684ea6e6973c373dd06a8a0a5c640",
+  "table": "hwconfig (key = hwcode)",
+  "note": "damode = DAmodes enum name (LEGACY/XFLASH/XML); has_blacklist = a blacklist= kwarg exists in the source entry; fields absent in source are omitted"
+ },
+ "chips": {
+  "0x0571": {
+   "name": "MT0571",
+   "damode": "LEGACY",
+   "dacode": "0x0571",
+   "has_blacklist": false
+  },
+  "0x0598": {
+   "name": "ELBRUS/MT0598",
+   "damode": "LEGACY",
+   "dacode": "0x0598",
+   "has_blacklist": false
+  },
+  "0x0992": {
+   "name": "MT6880/MT6890 Modem",
+   "damode": "XFLASH",
+   "dacode": "0x0992",
+   "has_blacklist": false
+  },
+  "0x2601": {
+   "name": "MT2601",
+   "damode": "LEGACY",
+   "dacode": "0x2601",
+   "iot": true,
+   "has_blacklist": true
+  },
+  "0x2523": {
+   "name": "MT2523",
+   "damode": "LEGACY",
+   "dacode": "0x2523",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x2625": {
+   "name": "MT2625",
+   "damode": "LEGACY",
+   "dacode": "0x2625",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x3967": {
+   "name": "MT3967",
+   "damode": "LEGACY",
+   "dacode": "0x3967",
+   "has_blacklist": false
+  },
+  "0x5932": {
+   "name": "MT5932",
+   "damode": "LEGACY",
+   "dacode": "0x5932",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x7682": {
+   "name": "MT7682",
+   "damode": "LEGACY",
+   "dacode": "0x7682",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x7686": {
+   "name": "MT7686",
+   "damode": "LEGACY",
+   "dacode": "0x7686",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6225": {
+   "name": "MT6225",
+   "damode": "LEGACY",
+   "dacode": "0x6225",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6226": {
+   "name": "MT6226",
+   "damode": "LEGACY",
+   "dacode": "0x6226",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6236": {
+   "name": "MT6236",
+   "damode": "LEGACY",
+   "dacode": "0x6236",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6238": {
+   "name": "MT6238",
+   "damode": "LEGACY",
+   "dacode": "0x6238",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6253": {
+   "name": "MT6253",
+   "damode": "LEGACY",
+   "dacode": "0x6253",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6255": {
+   "name": "MT6255",
+   "damode": "LEGACY",
+   "dacode": "0x6255",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6256": {
+   "name": "MT6256",
+   "damode": "LEGACY",
+   "dacode": "0x6256",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x625a": {
+   "name": "MT625a",
+   "damode": "LEGACY",
+   "dacode": "0x625a",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6261": {
+   "name": "MT6261/MT2503",
+   "damode": "LEGACY",
+   "dacode": "0x6261",
+   "iot": true,
+   "has_blacklist": true
+  },
+  "0x6268": {
+   "name": "MT6268",
+   "damode": "LEGACY",
+   "dacode": "0x6268",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6270": {
+   "name": "MT6270",
+   "damode": "LEGACY",
+   "dacode": "0x6270",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6276": {
+   "name": "MT6276",
+   "damode": "LEGACY",
+   "dacode": "0x6276",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6280": {
+   "name": "MT6280",
+   "damode": "LEGACY",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6291": {
+   "name": "MT6291",
+   "damode": "LEGACY",
+   "dacode": "0x6291",
+   "iot": true,
+   "has_blacklist": false
+  },
+  "0x6516": {
+   "name": "MT6516",
+   "damode": "LEGACY",
+   "dacode": "0x6516",
+   "has_blacklist": false
+  },
+  "0x0633": {
+   "name": "MT6570/MT8321",
+   "damode": "XFLASH",
+   "dacode": "0x6570",
+   "has_blacklist": false
+  },
+  "0x6571": {
+   "name": "MT6571",
+   "damode": "LEGACY",
+   "dacode": "0x6571",
+   "has_blacklist": false
+  },
+  "0x6572": {
+   "name": "MT6572",
+   "damode": "LEGACY",
+   "dacode": "0x6572",
+   "has_blacklist": true
+  },
+  "0x6573": {
+   "name": "MT6573/MT6260",
+   "damode": "LEGACY",
+   "dacode": "0x6573",
+   "has_blacklist": false
+  },
+  "0x6575": {
+   "name": "MT6575/MT8317",
+   "damode": "LEGACY",
+   "dacode": "0x6575",
+   "has_blacklist": false
+  },
+  "0x6577": {
+   "name": "MT6577",
+   "damode": "LEGACY",
+   "dacode": "0x6577",
+   "has_blacklist": false
+  },
+  "0x6580": {
+   "name": "MT6580",
+   "damode": "LEGACY",
+   "dacode": "0x6580",
+   "has_blacklist": true
+  },
+  "0x6582": {
+   "name": "MT6582/MT6574/MT8382",
+   "damode": "LEGACY",
+   "dacode": "0x6582",
+   "has_blacklist": true
+  },
+  "0x6583": {
+   "name": "MT6583/6589",
+   "damode": "LEGACY",
+   "dacode": "0x6583",
+   "has_blacklist": false
+  },
+  "0x6592": {
+   "name": "MT6592/MT8392",
+   "damode": "LEGACY",
+   "dacode": "0x6592",
+   "has_blacklist": true
+  },
+  "0x6595": {
+   "name": "MT6595",
+   "damode": "LEGACY",
+   "dacode": "0x6595",
+   "has_blacklist": true
+  },
+  "0x0321": {
+   "name": "MT6735/T,MT8735A",
+   "damode": "LEGACY",
+   "dacode": "0x6735",
+   "has_blacklist": true
+  },
+  "0x0335": {
+   "name": "MT6737M/MT6735G",
+   "damode": "LEGACY",
+   "dacode": "0x6735",
+   "has_blacklist": true
+  },
+  "0x0699": {
+   "name": "MT6739/MT6731/MT8765",
+   "damode": "XFLASH",
+   "dacode": "0x6739",
+   "has_blacklist": true
+  },
+  "0x0601": {
+   "name": "MT6750",
+   "damode": "XFLASH",
+   "dacode": "0x6755",
+   "has_blacklist": false
+  },
+  "0x6752": {
+   "name": "MT6752",
+   "damode": "LEGACY",
+   "dacode": "0x6752",
+   "has_blacklist": true
+  },
+  "0x0337": {
+   "name": "MT6753",
+   "damode": "LEGACY",
+   "dacode": "0x6735",
+   "has_blacklist": true
+  },
+  "0x0326": {
+   "name": "MT6755/MT6750/M/T/S",
+   "description": "Helio P10/P15/P18",
+   "damode": "XFLASH",
+   "dacode": "0x6755",
+   "has_blacklist": true
+  },
+  "0x0551": {
+   "name": "MT6757/MT6757D",
+   "description": "Helio P20",
+   "damode": "XFLASH",
+   "dacode": "0x6757",
+   "has_blacklist": true
+  },
+  "0x0688": {
+   "name": "MT6758",
+   "description": "Helio P30",
+   "damode": "XFLASH",
+   "dacode": "0x6758",
+   "has_blacklist": true
+  },
+  "0x0507": {
+   "name": "MT6759",
+   "description": "Helio P30",
+   "damode": "LEGACY",
+   "dacode": "0x6758",
+   "has_blacklist": false
+  },
+  "0x0717": {
+   "name": "MT6761/MT6762/MT3369/MT8766B/MT8761/AC8259/AC8257",
+   "description": "Helio A20/P22/A22/A25/G25",
+   "damode": "XFLASH",
+   "dacode": "0x6761",
+   "has_blacklist": true
+  },
+  "0x0690": {
+   "name": "MT6763",
+   "description": "Helio P23",
+   "damode": "XFLASH",
+   "dacode": "0x6763",
+   "has_blacklist": true
+  },
+  "0x0766": {
+   "name": "MT6765/MT8768t",
+   "description": "Helio P35/G35",
+   "damode": "XFLASH",
+   "dacode": "0x6765",
+   "has_blacklist": true
+  },
+  "0x0707": {
+   "name": "MT6768/MT6769",
+   "description": "Helio P65/G85 k68v1",
+   "damode": "XFLASH",
+   "dacode": "0x6768",
+   "has_blacklist": true
+  },
+  "0x0788": {
+   "name": "MT6771/MT8385/MT8183/MT8666",
+   "description": "Helio P60/P70/G80",
+   "damode": "XFLASH",
+   "dacode": "0x6771",
+   "has_blacklist": true
+  },
+  "0x0725": {
+   "name": "MT6779",
+   "description": "Helio P90 k79v1",
+   "damode": "XFLASH",
+   "dacode": "0x6779",
+   "has_blacklist": true
+  },
+  "0x1066": {
+   "name": "MT6781",
+   "description": "Helio G96",
+   "damode": "XFLASH",
+   "dacode": "0x6781",
+   "has_blacklist": true
+  },
+  "0x0813": {
+   "name": "MT6785",
+   "description": "Helio G90",
+   "damode": "XFLASH",
+   "dacode": "0x6785",
+   "has_blacklist": true
+  },
+  "0x6795": {
+   "name": "MT6795",
+   "description": "Helio X10",
+   "damode": "LEGACY",
+   "dacode": "0x6795",
+   "has_blacklist": true
+  },
+  "0x0279": {
+   "name": "MT6797/MT6767",
+   "description": "Helio X23/X25/X27",
+   "damode": "XFLASH",
+   "dacode": "0x6797",
+   "has_blacklist": true
+  },
+  "0x0562": {
+   "name": "MT6799",
+   "description": "Helio X30/X35",
+   "damode": "XFLASH",
+   "dacode": "0x6799",
+   "has_blacklist": true
+  },
+  "0x0989": {
+   "name": "MT6833",
+   "description": "Dimensity 700 5G k6833",
+   "damode": "XFLASH",
+   "dacode": "0x6833",
+   "has_blacklist": true
+  },
+  "0x0996": {
+   "name": "MT6853",
+   "description": "Dimensity 720 5G",
+   "damode": "XFLASH",
+   "dacode": "0x6853",
+   "has_blacklist": true
+  },
+  "0x0886": {
+   "name": "MT6873",
+   "description": "Dimensity 800/820 5G",
+   "damode": "XFLASH",
+   "dacode": "0x6873",
+   "has_blacklist": true
+  },
+  "0x0959": {
+   "name": "MT6877/MT6877V/MT8791N",
+   "description": "Dimensity 900/1080/7050",
+   "damode": "XFLASH",
+   "dacode": "0x6877",
+   "has_blacklist": true
+  },
+  "0x0816": {
+   "name": "MT6885/MT6883/MT6889/MT6880/MT6890",
+   "description": "Dimensity 1000L/1000",
+   "damode": "XFLASH",
+   "dacode": "0x6885",
+   "has_blacklist": true
+  },
+  "0x0950": {
+   "name": "MT6891/MT6893",
+   "description": "Dimensity 1200",
+   "damode": "XFLASH",
+   "dacode": "0x6893",
+   "has_blacklist": true
+  },
+  "0x0907": {
+   "name": "MT6983",
+   "description": "Dimensity 9000/9000+",
+   "damode": "XML",
+   "dacode": "0x0907",
+   "has64bit": true,
+   "has_blacklist": false
+  },
+  "0x1129": {
+   "name": "MT6855",
+   "description": "Dimensity 8100",
+   "damode": "XML",
+   "dacode": "0x1129",
+   "has_blacklist": false
+  },
+  "0x1172": {
+   "name": "MT6895",
+   "description": "Dimensity 8200",
+   "damode": "XML",
+   "dacode": "0x1172",
+   "has_blacklist": false
+  },
+  "0x1203": {
+   "name": "MT6897",
+   "description": "Dimensity 8300 Ultra",
+   "damode": "XML",
+   "dacode": "0x1203",
+   "has_blacklist": false
+  },
+  "0x1208": {
+   "name": "MT6789/MT8781V",
+   "description": "MTK Helio G99",
+   "damode": "XML",
+   "dacode": "0x1208",
+   "has_blacklist": true
+  },
+  "0x1209": {
+   "name": "MT6835V/ZA",
+   "description": "MTK Dimensity 6100+",
+   "damode": "XML",
+   "dacode": "0x1209",
+   "has_blacklist": false
+  },
+  "0x1229": {
+   "name": "MT6886",
+   "description": "Dimensity 7200 Ultra",
+   "damode": "XML",
+   "dacode": "0x1229",
+   "has64bit": true,
+   "has_blacklist": false
+  },
+  "0x1236": {
+   "name": "MT6989W",
+   "description": "Dimensity 9300 Plus",
+   "damode": "XML",
+   "dacode": "0x1236",
+   "has64bit": true,
+   "has_blacklist": false
+  },
+  "0x1296": {
+   "name": "MT6985",
+   "description": "Dimensity 9200/9200+",
+   "damode": "XML",
+   "dacode": "0x1296",
+   "has64bit": true,
+   "has_blacklist": false
+  },
+  "0x1375": {
+   "name": "MT6878",
+   "description": "Dimensity 7300",
+   "damode": "XML",
+   "dacode": "0x1375",
+   "has64bit": true,
+   "has_blacklist": false
+  },
+  "0x6899": {
+   "name": "MT6899",
+   "description": "Dimensity 8400 Turbo/Ultra",
+   "damode": "XML",
+   "dacode": "0x6899",
+   "has64bit": true,
+   "has_blacklist": false
+  },
+  "0x1357": {
+   "name": "MT6991",
+   "description": "Dimensity 9400 Ultra",
+   "damode": "XML",
+   "dacode": "0x1357",
+   "has_blacklist": false
+  },
+  "0x1471": {
+   "name": "MT6993",
+   "description": "Dimensity 9500",
+   "damode": "XML",
+   "dacode": "0x1471",
+   "has64bit": true,
+   "has_blacklist": false
+  },
+  "0x8127": {
+   "name": "MT8127/MT3367/AC8227L",
+   "description": "",
+   "damode": "LEGACY",
+   "dacode": "0x8127",
+   "has_blacklist": true
+  },
+  "0x8135": {
+   "name": "MT8135",
+   "damode": "LEGACY",
+   "dacode": "0x8135",
+   "has_blacklist": false
+  },
+  "0x8163": {
+   "name": "MT8163",
+   "damode": "LEGACY",
+   "dacode": "0x8163",
+   "has_blacklist": true
+  },
+  "0x8167": {
+   "name": "MT8167/MT8516/MT8362",
+   "damode": "XFLASH",
+   "dacode": "0x8167",
+   "has_blacklist": true
+  },
+  "0x8168": {
+   "name": "MT8168/MT6357",
+   "damode": "XFLASH",
+   "dacode": "0x8168",
+   "has_blacklist": true
+  },
+  "0x8172": {
+   "name": "MT8173",
+   "damode": "LEGACY",
+   "dacode": "0x8173",
+   "has_blacklist": true
+  },
+  "0x8176": {
+   "name": "MT8176",
+   "damode": "LEGACY",
+   "dacode": "0x8173",
+   "has_blacklist": true
+  },
+  "0x0930": {
+   "name": "MT8195 Chromebook",
+   "damode": "XFLASH",
+   "dacode": "0x8195",
+   "has_blacklist": false
+  },
+  "0x8512": {
+   "name": "MT8512",
+   "damode": "XFLASH",
+   "dacode": "0x8512",
+   "has_blacklist": true
+  },
+  "0x8518": {
+   "name": "MT8518 VoiceAssistant",
+   "damode": "XFLASH",
+   "dacode": "0x8518",
+   "has_blacklist": false
+  },
+  "0x8590": {
+   "name": "MT8590/MT7683/MT8521/MT7623",
+   "damode": "LEGACY",
+   "dacode": "0x8590",
+   "has_blacklist": true
+  },
+  "0x8695": {
+   "name": "MT8695",
+   "damode": "XFLASH",
+   "dacode": "0x8695",
+   "has_blacklist": true
+  },
+  "0x0908": {
+   "name": "MT8696",
+   "damode": "XFLASH",
+   "dacode": "0x8696",
+   "has_blacklist": false
+  }
+ }
+}

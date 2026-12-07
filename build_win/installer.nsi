@@ -27,6 +27,15 @@ ShowInstDetails show
   !define MUI_ICON "build_win\conduit.ico"
   !define MUI_UNICON "build_win\conduit.ico"
 !endif
+!if /FileExists "build_win\installer-welcome.bmp"
+  !define MUI_WELCOMEFINISHPAGE_BITMAP "build_win\installer-welcome.bmp"
+  !define MUI_UNWELCOMEFINISHPAGE_BITMAP "build_win\installer-welcome.bmp"
+!endif
+!if /FileExists "build_win\installer-header.bmp"
+  !define MUI_HEADERIMAGE
+  !define MUI_HEADERIMAGE_BITMAP "build_win\installer-header.bmp"
+  !define MUI_HEADERIMAGE_UNBITMAP "build_win\installer-header.bmp"
+!endif
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "${APP} ${VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "Free bench flasher for Qualcomm (EDL 9008) and MediaTek (BROM) phones.$\r$\n$\r$\nSetup installs the app and the USB drivers it needs. Untick any driver you already have.$\r$\n$\r$\nBy TRCB"
@@ -73,6 +82,14 @@ Section "!${APP} (required)" SecApp
       FileClose $0
     ${EndIf}
   ${EndIf}
+  ${IfNot} ${Errors}
+    ${If} ${FileExists} "$INSTDIR\${EXE}"
+      FileOpen $0 "$INSTDIR\${EXE}" a
+      ${IfNot} ${Errors}
+        FileClose $0
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
   ${If} ${Errors}
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP} is running. Close it (finish any flash first), then press Retry." IDRETRY locked
     Abort
@@ -80,6 +97,7 @@ Section "!${APP} (required)" SecApp
   SetOutPath "$INSTDIR"
   RMDir /r "$INSTDIR\_internal"   ; upgrade: drop files the new build no longer ships
   File /r "${DIST}\*.*"
+  File "THIRD_PARTY_NOTICES.md"   ; licences of the bundled engines, driver and fonts (GPL-3.0 source offer)
   !if /FileExists "${REDIST}\arbextract-x86_64-windows.exe"
     SetOutPath "$INSTDIR\tools"
     File "${REDIST}\arbextract-x86_64-windows.exe"
@@ -196,6 +214,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\drivers"
   Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\conduit-engine.exe"
+  Delete "$INSTDIR\THIRD_PARTY_NOTICES.md"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKLM "${UNINST}"
