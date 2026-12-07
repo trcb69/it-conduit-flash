@@ -26,7 +26,8 @@ def write_report(result: dict, context: dict, out_dir: str) -> str:
     status = "OK" if ok else "FAILED"
     labels = result.get("labels") or {}
     lines = result.get("lines") or []
-    body = (f"<h1>IT-Conduit Flash job report</h1><p class='s {'ok' if ok else 'bad'}'>{status}</p>"
+    dg = f"<p class='dg'>{html.escape(str(result['downgrade']))}</p>" if result.get("downgrade") else ""
+    body = (f"<h1>IT-Conduit Flash job report</h1><p class='s {'ok' if ok else 'bad'}'>{status}</p>{dg}"
             f"<h2>Context</h2><table>{_rows(context)}</table>"
             f"<h2>Result</h2><table>{_rows({k: v for k, v in result.items() if k not in ('labels', 'lines', 'ok')})}</table>"
             f"<h2>Partitions</h2><table>{_rows(labels)}</table>"

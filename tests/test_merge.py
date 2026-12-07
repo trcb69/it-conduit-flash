@@ -19,7 +19,7 @@ def stamp(): return open(USER, "rb").read(), os.stat(USER).st_mtime_ns
 
 # ---- first run: no user file -> the whole shipped list
 assert not os.path.exists(USER)
-assert app.merge_shipped(BUNDLED) == len(shipped) == 42
+assert app.merge_shipped(BUNDLED) == len(shipped)
 assert {m["id"] for m in app.load_models()} == {m["id"] for m in shipped}
 print("PASS first run adds all", len(shipped))
 

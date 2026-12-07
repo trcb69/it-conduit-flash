@@ -7,6 +7,7 @@ passes every check marks it "verified" and records the phone's SoC ID on the pro
 from __future__ import annotations
 
 import datetime
+import html
 import json
 import os
 import platform
@@ -26,7 +27,7 @@ import core_mtk
 import reports
 
 APP_NAME = "IT-Conduit Flash"
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 MODELS_PATH = os.path.join(core.DATA, "models.json")
 SETTINGS_PATH = os.path.join(core.DATA, "settings.json")
 REPORTS_DIR = os.path.join(core.DATA, "reports")
@@ -251,6 +252,11 @@ class Api:
             return "The checks were run for another model/firmware - Read the phone again"
         return None
 
+    def _dg(self):
+        """Downgrade facts of the Read this flash is bound to, for the job report."""
+        d = getattr(self.s, "downgrade", None) or {}
+        return {"downgrade": d.get("line", ""), "downgrade_risk_accepted": "yes" if d.get("accepted") else "no"}
+
     # ---- reports (every flash / tool action / refusal leaves one on disk)
     def _ctx(self, model_id=None):
         src = self.t.dev if self.t else self.s.dev
@@ -318,7 +324,7 @@ class Api:
             self._emit("firmware", {"path": path, **self.s.fw_info()})
         return self._job("Loading firmware", job)
 
-    def read_phone(self, model_id, arb_risk=False):
+    def read_phone(self, model_id, arb_risk=False, downgrade_risk=False):
         model = self._model(model_id)
         if not self.s.fwdir:
             return {"ok": False, "error": "Load the firmware first"}
@@ -328,12 +334,15 @@ class Api:
         def job():
             self.passed, self.bound, self.t = False, None, None  # a failed or crashed read must never leave the old green state
             self.s.opts["arb_risk"] = bool(arb_risk)
+            self.s.opts["downgrade_risk"] = bool(downgrade_risk)  # separate from the ARB tick, valid for this Read only
+            self.s.downgrade = core.downgrade_reset()
             core_ok = self.s.verify()
             extra = model_checks(model, self.s) if model else []
             self.s.checks += extra
             self.passed = core_ok and all(ok for ok, _ in extra)
             self.bound = {"model": model_id, "fw": self.s.ofp} if self.passed else None
-            self._emit("checks", {"passed": self.passed, "items": [{"ok": o, "msg": m} for o, m in self.s.checks],
+            self._emit("checks", {"passed": self.passed, "items": [{"ok": o, "msg": m, "warn": bool(o and m.startswith(("WARNING:", "DOWNGRADE:")))}
+                                             for o, m in self.s.checks],
                                   "dev": {k: (hex(v) if isinstance(v, int) and not isinstance(v, bool) else v)
                     for k, v in self.s.dev.items()}})
         return self._job("Reading phone", job)
@@ -357,7 +366,7 @@ class Api:
                     ok = self.s.flash(set(skip), bool(allow_protected))
             except Exception as e:
                 if not dry:
-                    self._report(core.tool_result("flash", error=str(e)), model_id)
+                    self._report(core.tool_result("flash", error=str(e), **self._dg()), model_id)
                 raise
             finally:
                 self.s.opts["dryrun"] = False
@@ -365,7 +374,8 @@ class Api:
                 self._log(f"[backup] {bdir}")
             if not dry:
                 self._report(core.tool_result("flash", ok=bool(ok), folder=bdir,
-                                              error=None if ok else "Flash had errors - see Console"), model_id)
+                                              error=None if ok else "Flash had errors - see Console",
+                                              **self._dg()), model_id)
             if ok and not dry:
                 self.passed, self.bound = False, None  # phone changed: the next flash needs a fresh Read
             self._emit("flashed", {"ok": ok, "dry": bool(dry), "backup": bdir})
@@ -563,7 +573,9 @@ class Api:
             try:
                 with open(p, encoding="utf-8") as f:
                     head = f.read(2000)
-                out.append({"name": n, "path": p, "mtime": os.path.getmtime(p), "ok": "class='s ok'" in head})
+                dg = re.search(r"<p class='dg'>(.*?)</p>", head, re.S)
+                out.append({"name": n, "path": p, "mtime": os.path.getmtime(p), "ok": "class='s ok'" in head,
+                            "downgrade": html.unescape(dg.group(1)) if dg else None})
             except OSError:
                 continue
         return sorted(out, key=lambda r: r["mtime"], reverse=True)

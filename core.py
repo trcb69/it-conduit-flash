@@ -34,6 +34,7 @@ import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -412,6 +413,162 @@ def check_arb(fw_arb: int | None, dev_arb: int | None, legacy: bool = False, acc
 
 
 # --------------------------------------------------------------------------------------------
+# v0.7 downgrade check: boot image security patch level + AVB rollback index, firmware vs phone
+#
+# Header layouts, fetched and checked 2026-12-07 (AC0):
+#   bootimg.h  platform/system/tools/mkbootimg @ d2bb0af5ba6d3198a3e99529c97eda1be0b5a093,
+#              include/bootimg/bootimg.h: boot_img_hdr_v0 (magic 0, header_version @40 :97, os_version @44 :103;
+#              v1/v2 only append), boot_img_hdr_v3 (magic 0, kernel_size 8, ramdisk_size 12, os_version @16 :274,
+#              header_size 20, reserved[4] 24-39, header_version @40 :293), v4 extends v3. Packing :102 / :113:
+#              A[31:25] B[24:18] C[17:11] (Y-2000)[10:4] M[3:0].
+#   vbmeta     platform/external/avb @ 761178607206f4cb2af79ed9eec52d8cbd814adb,
+#              libavb/avb_vbmeta_image.h: magic "AVB0" @0, rollback_index u64 @112, flags u32 @120,
+#              rollback_index_location u32 @124; all fields big-endian ("network byte order").
+#   sparse     platform/system/core @ a3b721a32242006b59cb12bd62c9133632af3a2d, libsparse/sparse_format.h:39
+#              SPARSE_HEADER_MAGIC 0xed26ff3a (little-endian on disk: 3A FF 26 ED); also edlclient/Library/sparse.py:89.
+# --------------------------------------------------------------------------------------------
+BOOT_LABELS = ("boot", "boot_a", "boot_b")
+VBMETA_LABELS = ("vbmeta", "vbmeta_a", "vbmeta_b")
+HDR_BYTES = 4096
+SPARSE_MAGIC = b"\x3a\xff\x26\xed"
+
+
+def boot_patch(data: bytes | None) -> tuple[int, int] | None:
+    """(year, month) of the boot image header's os_version, or None when it cannot be read with certainty.
+    Unknown on purpose: CAF/QCDT images (dt_size at offset 40), header_version > 4, os_version 0, month outside 1..12."""
+    if not data or len(data) < 48 or data[0:8] != b"ANDROID!":
+        return None
+    hv = struct.unpack_from("<I", data, 40)[0]
+    if hv in (0, 1, 2):
+        ov = struct.unpack_from("<I", data, 44)[0]
+    elif hv in (3, 4):
+        ov = struct.unpack_from("<I", data, 16)[0]
+    else:
+        return None
+    if ov == 0:
+        return None
+    month = ov & 0xF
+    if not 1 <= month <= 12:
+        return None
+    return (((ov >> 4) & 0x7F) + 2000, month)
+
+
+def vbmeta_rollback(data: bytes | None) -> tuple[int, int] | None:
+    """(rollback_index, rollback_index_location) from an AVB vbmeta header (big-endian), or None."""
+    if not data or len(data) < 128 or data[0:4] != b"AVB0":
+        return None
+    return (struct.unpack_from(">Q", data, 112)[0], struct.unpack_from(">I", data, 124)[0])
+
+
+def read_head(path: str, n: int = HDR_BYTES) -> bytes | None:
+    """First n bytes of a file; None if missing, empty or an Android sparse image (not un-sparsed here)."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read(n)
+    except OSError:
+        return None
+    if not data or data[:4] == SPARSE_MAGIC:
+        return None
+    return data
+
+
+def is_blank(data: bytes) -> bool:
+    return len(data) > 0 and (data.count(0) == len(data) or data.count(0xFF) == len(data))
+
+
+def fw_marker(paths: list[str], parser, log=print) -> tuple | None:
+    """Lowest value over all firmware images of one marker; any image that cannot be read makes it unknown (None)."""
+    vals = []
+    for p in paths:
+        v = parser(read_head(p))
+        if v is None:
+            log(f"[downgrade] firmware {os.path.basename(p)}: not readable - unknown")
+            return None
+        vals.append(v)
+    if not vals:
+        return None
+    if parser is vbmeta_rollback and len({v[1] for v in vals}) > 1:
+        log("[downgrade] firmware vbmeta images disagree on the rollback index location - unknown")
+        return None
+    return min(vals)
+
+
+def phone_marker(reads: dict, parser, log=print) -> tuple | None:
+    """Phone value of one marker from its slot reads {name: bytes | None (read failed)}: the highest parsed value, but
+    only when every slot was read and is either blank (all 0x00 / all 0xFF) or parsed. Anything else is unknown."""
+    vals, unknown = [], False
+    for name, data in sorted(reads.items()):
+        if data is None:
+            log(f"[downgrade] phone {name}: read failed")
+            unknown = True
+        elif is_blank(data):
+            log(f"[downgrade] phone {name}: blank slot - ignored")
+        else:
+            v = parser(data)
+            if v is None:
+                log(f"[downgrade] phone {name}: unrecognised header - unknown")
+                unknown = True
+            else:
+                vals.append(v)
+    if unknown or not vals:
+        return None
+    if parser is vbmeta_rollback and len({v[1] for v in vals}) > 1:
+        log("[downgrade] phone vbmeta slots disagree on the rollback index location - unknown")
+        return None
+    return max(vals)
+
+
+def _ym(p: tuple[int, int]) -> str:
+    return f"{p[0]:04d}-{p[1]:02d}"
+
+
+def check_downgrade(fw: dict, phone: dict, accept: bool = False) -> tuple[bool, str]:
+    """fw / phone = {"patch": (y, m) | None, "rb": (index, location) | None}; phone may carry "cancelled": True.
+    RED (older) blocks unless accepted; AMBER (something unknown) never blocks and never claims safety."""
+    if phone.get("cancelled"):
+        return (False, "Downgrade check: phone read cancelled or timed out - Read the phone again")
+    fp, pp, frb, prb = fw.get("patch"), phone.get("patch"), fw.get("rb"), phone.get("rb")
+    loc_diff = frb is not None and prb is not None and frb[1] != prb[1]
+    rb_cmp = frb is not None and prb is not None and not loc_diff
+    red = []
+    if fp is not None and pp is not None and fp < pp:
+        red.append(f"firmware patch {_ym(fp)} is older than phone {_ym(pp)}")
+    if rb_cmp and frb[0] < prb[0]:
+        red.append(f"firmware rollback index {frb[0]} is lower than phone {prb[0]} - with verified boot on, a phone "
+                   "refuses to boot an image whose rollback index is lower than the one it has stored (soft brick)")
+    if red:
+        msg = "DOWNGRADE: " + "; ".join(red)
+        if accept:
+            return (True, msg + " - risk accepted by you")
+        return (False, msg + " - blocked: tick 'I accept the downgrade risk' only if you are sure")
+    missing = [n for n, bad in (("firmware patch level", fp is None), ("phone patch level", pp is None),
+                                ("firmware rollback index", frb is None), ("phone rollback index", prb is None),
+                                ("rollback index (locations differ)", loc_diff)) if bad]
+    if missing:
+        msg = ("WARNING: downgrade check incomplete - could not read " + ", ".join(missing)
+               + "; flash same or newer build only")
+        if fp is not None and pp is not None:
+            msg += f"; checked: patch {_ym(fp)} >= {_ym(pp)}"
+        if rb_cmp:
+            msg += f"; checked: rollback index {frb[0]} >= {prb[0]}"
+        return (True, msg)
+    return (True, f"Downgrade check: firmware patch {_ym(fp)} >= phone {_ym(pp)}; "
+                  f"firmware rollback index {frb[0]} >= phone {prb[0]}")
+
+
+def downgrade_state(ok: bool, msg: str) -> dict:
+    """The session's record of the last downgrade check (shown in the report and History)."""
+    state = ("red" if msg.startswith("DOWNGRADE:") else "amber" if msg.startswith("WARNING:")
+             else "error" if "cancelled or timed out" in msg else "green")
+    return {"state": state, "line": msg, "accepted": state == "red" and ok}
+
+
+def downgrade_reset() -> dict:
+    """Value before a Read has finished: never 'accepted', so a Read that raises cannot leave a stale tick behind."""
+    return {"state": "error", "line": "", "accepted": False}
+
+
+# --------------------------------------------------------------------------------------------
 # Running edl
 # --------------------------------------------------------------------------------------------
 class _Job:
@@ -513,7 +670,7 @@ def edl(args: list[str], loader: str | None, opts: dict, log=print, cwd: str | N
         cmd.append("--serial")
     if opts.get("projid"):
         cmd.append(f"--devicemodel={opts['projid']}")  # Oplus project id for setprojmodel auth (old OnePlus)
-    ro = bool(args) and args[0] in ("printgpt", "r")
+    ro = bool(args) and args[0] in ("printgpt", "r", "rs")
     return run(cmd, log, cwd=cwd, readonly=ro, idle=(120 if args[0] == "printgpt" else 600) if ro else None)
 
 
@@ -531,7 +688,9 @@ class Session:
         self.gpt: dict = {}
         self.gpt_offsets: dict = {}
         self.checks: list[tuple[bool, str]] = []
-        self.opts = {"serial": os.name == "nt", "dryrun": False, "projid": None, "memory": None, "arb_risk": False}
+        self.opts = {"serial": os.name == "nt", "dryrun": False, "projid": None, "memory": None, "arb_risk": False,
+                     "downgrade_risk": False}
+        self.downgrade: dict = downgrade_reset()
 
     # step 1
     def load(self, ofp: str):
@@ -567,6 +726,7 @@ class Session:
     # step 3
     def verify(self) -> bool:
         self.checks = []
+        self.downgrade = downgrade_reset()
         rc, out = edl(["printgpt"], self.loader, self.opts, self.log)
         dev = parse_edl_info(out)
         if "msm" not in dev and self.dev.get("msm") and re.search(r"firehose", out, re.I):
@@ -576,7 +736,10 @@ class Session:
         self.dev = dev
         self.gpt = parse_gpt(out)
         self.gpt_offsets = parse_gpt_offsets(out)
-        if re.search(r"auth|signature|vip|not allowed|NAK", out, re.I) and not self.gpt:
+        if not self.gpt and "Error on EDL Authentification" in out:  # edl FH:1082; checked before the Oplus wording
+            self.checks.append((False, "Phone wants Xiaomi EDL auth and edl's built-in signatures were refused - "
+                                       "open-source edl can't read or write this one."))
+        elif re.search(r"auth|signature|vip|not allowed|NAK", out, re.I) and not self.gpt:
             self.checks.append((False, "Phone wants Oplus server auth / VIP signing - open-source edl can't "
                                        "write this one. Use UnlockTool for this model."))
         self.checks += check_ids(self.loader_ids, self.dev)
@@ -590,6 +753,7 @@ class Session:
                             else f"WARNING: firmware files missing/empty (blocks flash unless unticked): "
                                  f"{', '.join(missing[:6])}"))
         self.checks.append(self._arb())
+        self.checks.append(self._downgrade())
         if not any(e["filename"] and is_gpt_entry(e) for e in self.entries):
             self.log("[verify] note: OFP has no PrimaryGPT entry - phone's own partition table is kept")
         return all(ok for ok, _ in self.checks)
@@ -634,6 +798,60 @@ class Session:
                 os.remove(tmp)
         dev_arb = None if any(a is None for a in dev_arbs) else max(dev_arbs)
         return check_arb(arb_index(fw_img), dev_arb, accept=accept)
+
+    def _fw_images(self, labels) -> list[str]:
+        return [os.path.join(os.path.dirname(e["xml"]), e["filename"]) for e in self.entries
+                if e["label"] in labels and e["filename"]]
+
+    def _read_headers(self, labels) -> tuple[dict, bool]:
+        """Read the first 4096 bytes of every GPT slot named in labels with `edl rs` (a pure read).
+        Returns ({(lun, name): bytes | None}, cancelled). None = the read did not positively succeed."""
+        reads: dict = {}
+        for lun, name in sorted(self.gpt):
+            if name not in labels:
+                continue
+            sizes = {e["sector_size"] for e in self.entries if e["lun"] == lun}
+            ss = next(iter(sizes)) if len(sizes) == 1 else None
+            off = self.gpt_offsets.get((lun, name))
+            reads[(lun, name)] = None
+            if not ss or off is None or off % ss:
+                continue
+            start, count, fname = off // ss, max(1, HDR_BYTES // ss), f"{name}.hdr"
+            wd = make_workdir()
+            try:
+                rc, out = edl(["rs", str(start), str(count), fname, f"--lun={lun}"], self.loader, self.opts,
+                              self.log, cwd=wd)
+                if rc in (124, 130):
+                    self.log("[downgrade] phone reads stopped: cancelled")
+                    return reads, True
+                path = os.path.join(wd, fname)
+                done = re.search(rf"^\s*Dumped sector {start} with sector count {count} as {re.escape(fname)}\.",
+                                 out, re.M)  # FC:571
+                if (done and not EDL_ERROR_RE.search(out) and os.path.isfile(path)
+                        and os.path.getsize(path) == count * ss):
+                    with open(path, "rb") as f:
+                        reads[(lun, name)] = f.read(HDR_BYTES)
+            finally:
+                remove_workdir(wd, self.log)
+        return reads, False
+
+    def _downgrade(self) -> tuple[bool, str]:
+        accept = bool(self.opts.get("downgrade_risk"))
+        fw = {"patch": fw_marker(self._fw_images(BOOT_LABELS), boot_patch, self.log),
+              "rb": fw_marker(self._fw_images(VBMETA_LABELS), vbmeta_rollback, self.log)}
+        phone: dict = {"patch": None, "rb": None, "cancelled": False}
+        # only markers whose firmware side is known are read from the phone; nothing to compare = no engine call
+        labels = (BOOT_LABELS if fw["patch"] else ()) + (VBMETA_LABELS if fw["rb"] else ())
+        if labels and self.gpt:
+            reads, phone["cancelled"] = self._read_headers(labels)
+            if not phone["cancelled"]:
+                for key, labs, parser in (("patch", BOOT_LABELS, boot_patch), ("rb", VBMETA_LABELS, vbmeta_rollback)):
+                    sub = {f"{n}(lun{l})": d for (l, n), d in reads.items() if n in labs}
+                    phone[key] = phone_marker(sub, parser, self.log) if sub else None
+        res = check_downgrade(fw, phone, accept)
+        self.downgrade = downgrade_state(*res)
+        self.log(f"[downgrade] {res[1]}")
+        return res
 
     # step 5 + 6
     def backup(self, labels: list[str]) -> str | None:

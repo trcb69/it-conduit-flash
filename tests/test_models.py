@@ -11,9 +11,9 @@ REQUIRED = ("id", "brand", "name", "variants", "chipset", "protect", "status", "
 
 ids = [m["id"] for m in models]
 assert len(ids) == len(set(ids)), "duplicate model ids"
-assert len(models) == 42, f"expected Oppo A3s + 41 research profiles, got {len(models)}"
+assert len(models) == 54, f"expected Oppo A3s + 53 research profiles, got {len(models)}"
 assert ids[0] == "oppo-a3s", "Oppo A3s must stay first"
-print("PASS ids unique, A3s first, 42 models")
+print("PASS ids unique, A3s first, 54 models")
 
 for m in models:
     mid = m["id"]
@@ -32,6 +32,21 @@ for m in models:
         assert m.get("source"), f"{mid}: missing source"
         assert m["status"] == "untested", f"{mid}: research profiles ship as untested"
 print("PASS every profile: keys, platform, hex ids, protect >= platform default, status, source")
+
+XIAOMI = ["Redmi A1", "Poco F1", "Redmi 5 Pro", "Redmi 6 Pro", "Redmi 7 Pro", "Redmi 7A", "Redmi 8", "Redmi 8A",
+          "Redmi 8A Dual", "Redmi 8A Pro", "Redmi Y2", "Redmi S2"]  # edlclient/Library/Modules/xiaomi.py:42@2ce7cf2
+bykey = {m["id"]: m for m in models}
+assert ids[-12:] == [re.sub(r"[^a-z0-9]+", "-", f"xiaomi {n}".lower()).strip("-") for n in XIAOMI], "12 Xiaomi last, in order"
+for n in XIAOMI:
+    m = bykey[re.sub(r"[^a-z0-9]+", "-", f"xiaomi {n}".lower()).strip("-")]
+    assert (m["brand"], m["name"], m["platform"], m["status"], m["variants"], m["chipset"], m["msm_id"], m["oem_id"],
+            m["storage"], m["log"]) == ("Xiaomi", n, "qualcomm", "untested", [], "", "", "", "", []), n
+    assert m["protect"] == core.PROTECT_CORE + core.PROTECT_EXTRA and m["source"].endswith("xiaomi.py:42@2ce7cf2"), n
+    assert m["notes"].startswith("Listed in edl's Xiaomi EDL-auth module") and "Tools only in 0.7.0" in m["notes"], n
+    assert m["notes"].endswith("and not reachable by edl.") == (n == "Redmi A1"), n
+keys = [re.sub(r"\s+", " ", f"{m['brand']} {m['name']}".lower()).removeprefix("xiaomi ") for m in models]
+assert len(keys) == len(set(keys)), "two profiles share a brand+name key"
+print("PASS 12 Xiaomi profiles from xiaomi.py:42, no duplicate brand+name")
 
 a3s = models[0]
 assert a3s["status"] == "testing" and a3s["oem_id"] == "0x0051" and a3s["platform"] == "qualcomm"

@@ -284,7 +284,8 @@ class MtkSession:
         self.gpt: dict = {}
         self.gpt_offsets: dict = {}
         self.checks: list[tuple[bool, str]] = []
-        self.opts = {"dryrun": False, "memory": "emmc"}
+        self.opts = {"dryrun": False, "memory": "emmc", "downgrade_risk": False}
+        self.downgrade: dict = core.downgrade_reset()
         self.loader = None  # firmware preloader (EMI config for BROM mode)
         self.last_backup = None
 
@@ -344,7 +345,13 @@ class MtkSession:
     # --- step 2
     def verify(self) -> bool:
         self.log("[mtk] waiting for phone: power off, hold Vol+ and Vol- (or Vol-), plug USB")
-        rc, out = self.mtk(["printgpt"])
+        self.downgrade = core.downgrade_reset()
+        fw = self._fw_markers()
+        labels = (core.BOOT_LABELS if fw["patch"] else ()) + (core.VBMETA_LABELS if fw["rb"] else ())
+        if labels:
+            rc, out, reads, cancelled = self._read_with_headers(labels)
+        else:
+            rc, out = self.mtk(["printgpt"])
         self.dev = parse_mtk_info(out)
         self.gpt = core.parse_gpt(out)
         self.gpt_offsets = core.parse_gpt_offsets(out)
@@ -365,7 +372,65 @@ class MtkSession:
                             "No downloadable partitions in the scatter" if not self.entries
                             else f"Firmware file problems: {'; '.join(bad[:5])}"))
         self.checks.append((True, "ARB: MediaTek anti-rollback isn't checkable here - flash same or newer build only"))
+        phone: dict = {"patch": None, "rb": None, "cancelled": False}
+        if labels:
+            phone["cancelled"] = cancelled
+            if not cancelled:
+                names = {k[1] for k in self.gpt}
+                for key, labs, parser in (("patch", core.BOOT_LABELS, core.boot_patch),
+                                          ("rb", core.VBMETA_LABELS, core.vbmeta_rollback)):
+                    sub = {l: reads.get(l) for l in labs if l in labels and l in names}
+                    phone[key] = core.phone_marker(sub, parser, self.log) if sub else None
+        res = core.check_downgrade(fw, phone, bool(self.opts.get("downgrade_risk")))
+        self.downgrade = core.downgrade_state(*res)
+        self.log(f"[downgrade] {res[1]}")
+        self.checks.append(res)
         return all(ok for ok, _ in self.checks)
+
+    def _fw_markers(self) -> dict:
+        def images(labs):  # scatter rows that are downloaded, have a file and sit in the user area
+            return [os.path.join(self.fwdir, e["filename"]) for e in self.entries
+                    if e["label"] in labs and e["region"] in USER_REGIONS]
+        return {"patch": core.fw_marker(images(core.BOOT_LABELS), core.boot_patch, self.log),
+                "rb": core.fw_marker(images(core.VBMETA_LABELS), core.vbmeta_rollback, self.log)}
+
+    def _read_with_headers(self, labels) -> tuple[int, str, dict, bool]:
+        """ONE `mtk script` run (one BROM handshake): printgpt, then `r <label> ... --length=0x1000` for every label.
+        Only reads. All labels are scripted whatever the scatter lists, because the phone's GPT is unknown until the
+        script has run; a label that is not on the phone just prints 'Couldn't detect partition' (DH:382) and the
+        caller ignores labels absent from the GPT. Labels are fixed names without a space (mtk splits
+        script lines on spaces, MM:441); fwdir itself may contain spaces because cwd = fwdir and names are bare.
+        Returns (rc, output, {label: bytes | None}, cancelled)."""
+        script = os.path.join(self.fwdir, "_conduit_read.txt")
+        files = {l: f"_conduit_hdr_{l}.bin" for l in labels}
+        junk = [script] + [os.path.join(self.fwdir, f) for f in files.values()]
+
+        def clean():
+            for j in junk:
+                try:
+                    if os.path.exists(j):
+                        os.remove(j)
+                except OSError as e:
+                    self.log(f"[warn] could not delete {j}: {e}")
+        clean()
+        with open(script, "w") as f:
+            f.write("\n".join(["printgpt"] + [f"r {l} {fn} --length=0x1000" for l, fn in files.items()]) + "\n")
+        self._ro = True
+        try:
+            rc, out = self.mtk(["script", os.path.basename(script)])
+            reads: dict = {}
+            for l, fn in files.items():
+                p = os.path.join(self.fwdir, fn)
+                done = re.search(rf"Dumped sector \d+ with sector count \d+ as {re.escape(fn)}\.", out)  # DH:372-373
+                failed = re.search(rf"Failed to dump sector \d+ with sector count \d+ as {re.escape(fn)}", out)
+                reads[l] = None
+                if done and not failed and os.path.isfile(p) and os.path.getsize(p) == core.HDR_BYTES:
+                    with open(p, "rb") as f:
+                        reads[l] = f.read()
+            return rc, out, reads, rc in (124, 130)
+        finally:
+            self._ro = False
+            clean()
 
     def reconfirm(self, strict_gpt: bool = True) -> None:
         """MTK: every run re-reads ME_ID/HW code and is killed on a mismatch (see mtk())."""

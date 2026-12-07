@@ -1,7 +1,7 @@
-# IT-Conduit Flash 0.6.1 · By TRCB
+# IT-Conduit Flash 0.7.0 · By TRCB
 
 Free bench flasher for Qualcomm and MediaTek phones. It runs on open-source engines: bkerler/edl (Qualcomm), bkerler/mtkclient (MediaTek), bkerler/oppo_decrypt and koaaN/arbextract.
-The model list ships with 42 phones: the bench-tested Oppo A3s plus 41 profiles built from open-source data. Those 41 are marked **Untested** until someone flashes one on the bench.
+The model list ships with 54 phones: the Oppo A3s (status Testing - no recorded bench flash yet) plus 53 profiles built from open-source data (including 12 Xiaomi phones from edl's Xiaomi list). Those 53 are marked **Untested** until someone flashes one on the bench.
 
 ## Run
 1. Install Python 3.10+ and Git.
@@ -14,6 +14,15 @@ The model list ships with 42 phones: the bench-tested Oppo A3s plus 41 profiles 
 7. Double-click **Start IT-Conduit Flash.bat**.
 
 Keep the normal Qualcomm QDLoader 9008 driver. The app uses the COM port, so UnlockTool keeps working.
+
+## What is new in 0.7
+- **Downgrade check** on **Read phone** (Qualcomm and MediaTek): compares the firmware with the phone on two markers, the boot image security patch level (month and year) and the AVB rollback index in vbmeta. Both come from the first 4096 bytes of `boot*` and `vbmeta*`, which are read from the phone (a read only; nothing is written) and compared with the firmware's own images.
+  - **Green**: the firmware is the same or newer on both markers.
+  - **Amber** (never blocks, never claims safety): something could not be read or compared (sparse or unreadable image, a slot with an unrecognised header, a failed read, different rollback index locations). The line says what, and to flash the same or a newer build only.
+  - **Red** (blocks): the firmware is older than the phone on either marker. Tick **I accept the downgrade risk** before **Read phone** to go on. The tick is separate from the ARB tick, counts for that one Read only, and the report and History record it.
+  - Green compares image with image; the phone's stored rollback index can be higher than its current image, so green is not a guarantee. A Cancel during the header reads stops them and the check asks you to Read again.
+- **Xiaomi**: 12 phones that edl's own Xiaomi EDL-auth module names are listed (untested; Tools only, because Flash needs an `.ofp` and Xiaomi does not ship one). edl applies Xiaomi EDL auth by itself with two built-in signatures; a phone that needs more stops at "Error on EDL Authentification", and Read now says so instead of showing the Oplus message. Nothing is read or written in that case.
+- Not supported: Samsung Exynos / Download-mode (Odin/Heimdall) phones and Unisoc - no reliable open-source engine (Heimdall is unreliable on 2019+ Galaxy phones). MediaTek-based Samsung devices are listed as untested via mtkclient.
 
 ## What is new in 0.6
 - **Identify phone** (top bar): works with no firmware loaded. It reads the chip, vendor, serial and secure-boot flags from a phone in 9008 (Qualcomm) or BROM (MediaTek) mode and suggests matching models. It never writes. After a Qualcomm Identify, re-plug the phone before the next step.
@@ -70,13 +79,13 @@ Run each file in `tests/` on its own. They need `pyserial` and `pyusb`; GitHub r
 1. Install Python 3.12 (64-bit), Git and the Visual Studio C++ Build Tools (edl's `pylzma` has no Windows wheel and is compiled during the build). You also need internet access: the build clones three engine repos and downloads UsbDk, arbextract and WebView2. NSIS is installed with choco or winget if it is missing.
 2. Put the driver folders in `build_win\drivers\qualcomm` and `build_win\drivers\mediatek` (see `README.txt` there). The `.inf` must sit directly in that folder.
 3. Double-click `build_win\build.bat`.
-4. You get `ITConduitFlash-Setup-<version>.exe` (the version, 0.6.1, is read from `app.py`). Any failing step stops the build, including the engine smoke test.
+4. You get `ITConduitFlash-Setup-<version>.exe` (the version, 0.7.0, is read from `app.py`). Any failing step stops the build, including the engine smoke test.
 
 The engines are pinned to exact commits at the top of `build_win\build.ps1` (edl, mtkclient, oppo_decrypt), and UsbDk and arbextract are checked against a SHA-256. To update an engine, change its SHA there, rebuild and bench-test. The WebView2 bootstrapper and the pip packages are not pinned.
 
 **Option B: GitHub builds it for free.** Push this folder to a private repo. Then either:
 - press *Actions → Build Windows installer → Run workflow*, or
-- push a tag like `v0.6.1`.
+- push a tag like `v0.7.0`.
 
 The workflow has three jobs: **test** (every offline test in `tests/` on Ubuntu, plus a check that the tag equals `v` + `VERSION` in `app.py`), **build** (Windows; runs only if the tests pass) and **release** (tags only). The setup .exe and its `.sha256` file appear under the run's artifacts. On a tag, both are also attached to the Release. Check a download with `certutil -hashfile ITConduitFlash-Setup-<version>.exe SHA256`.
 A GitHub build ships no Qualcomm/MediaTek driver unless you commit the driver folders (keep the repo private if you do); WebView2 and UsbDk are still included.
