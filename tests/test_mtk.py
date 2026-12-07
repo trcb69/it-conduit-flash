@@ -41,7 +41,8 @@ elif args[0] == "script":
     for line in open(args[1]).read().splitlines():
         rec(["SCRIPT", line]); p = line.split(" ")
         if p[0] == "r":
-            for f in p[2].split(","): open(f, "wb").write(b"\\1" * 64)
+            for n, f in zip(p[1].split(","), p[2].split(",")):
+                open(f, "wb").truncate(dict((x[0], x[2]) for x in LAYOUT)[n])
             print("Dumped")
         elif p[0] == "w":
             for f in p[2].split(","): print(f"Wrote {{f}} to sector 0 with sector count 1.")

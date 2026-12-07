@@ -28,9 +28,14 @@ if cmd == "printgpt":
         st2 = st + (shift if n in ("persist", "modemst1", "modemst2", "fsg") else 0)
         print(f"{{n+':':20}} Offset 0x{{st2*{S}:016x}}, Length 0x{{sz*{S}:016x}}, Flags 0x0, UUID x, Type 0x0, Active False")
 elif cmd == "r":
-    for f in args[2].split(","): open(f, "wb").write(b"\\0" * 512)
+    for l, f in zip(args[1].split(","), args[2].split(",")):
+        open(f, "wb").truncate(dict((n, sz * {S}) for n, st, sz in LAYOUT)[l])
 elif cmd == "qfil":
+    import os, xml.etree.ElementTree as ET
     print("[qfil] programming rawprogram0_safe.xml")
+    for el in ET.parse(os.path.join(args[3], args[1])).getroot().iter("program"):
+        if el.get("filename"):
+            print("[qfil] programming " + os.path.join(args[3], el.get("filename")) + " to partition(0)@sector(6)...")
     if mode == "write_fail":
         print("firehose - [LIB]: ERROR: Failed to program system.img")
     print("[qfil] raw programming ok.")
@@ -57,6 +62,9 @@ rows.append('<program SECTOR_SIZE_IN_BYTES="512" filename="gpt_backup0.bin" labe
             'num_partition_sectors="33" physical_partition_number="0" start_sector="NUM_DISK_SECTORS-33." />')
 open(os.path.join(fw, "rawprogram0.xml"), "w").write("<?xml version='1.0'?><data>" + "".join(rows) + "</data>")
 open(os.path.join(fw, "patch0.xml"), "w").write("<patches/>")
+for fn in [f for f in files.values() if f] + ["gpt_main0.bin", "gpt_backup0.bin"]:
+    open(os.path.join(fw, fn), "wb").write(b"img")
+F.write_extract_mark(fw, ofp)
 
 
 def case(mode, s=None):

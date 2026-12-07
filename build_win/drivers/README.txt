@@ -1,4 +1,5 @@
 Put the USB driver packages here before building. Setup installs every .inf it finds, using pnputil.
+The .inf must be directly in qualcomm\ or mediatek\ (not only in a subfolder), or the build leaves that driver out.
 
   qualcomm\   Qualcomm HS-USB QDLoader 9008 driver: the folder with qcser.inf (and its .cat/.sys files).
               You can take it from the Qualcomm USB Driver package the shop already uses with UnlockTool:

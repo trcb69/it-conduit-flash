@@ -1,4 +1,4 @@
-; IT-Conduit Flash installer  -  makensis /DVERSION=0.4.0 build_win\installer.nsi
+; IT-Conduit Flash installer  -  makensis /DVERSION=<version from app.py> build_win\installer.nsi
 ; Installs the app and, like UnlockTool's setup, the USB drivers it needs (each one can be unticked).
 Unicode true
 !include "MUI2.nsh"
@@ -6,7 +6,7 @@ Unicode true
 !include "LogicLib.nsh"
 
 !ifndef VERSION
-  !define VERSION "0.4.0"
+  !error "pass /DVERSION=<version from app.py> (build_win\build.ps1 does this)"
 !endif
 !define APP "IT-Conduit Flash"
 !define EXE "ITConduitFlash.exe"
@@ -18,7 +18,6 @@ Unicode true
 Name "${APP}"
 OutFile "ITConduitFlash-Setup-${VERSION}.exe"
 InstallDir "$PROGRAMFILES64\IT-Conduit Flash"
-InstallDirRegKey HKLM "Software\ITConduitFlash" "InstallDir"
 RequestExecutionLevel admin          ; drivers need admin
 SetCompressor /SOLID lzma
 BrandingText "${APP} ${VERSION}  ·  By TRCB"
@@ -65,7 +64,21 @@ ShowInstDetails show
 ; ---------------------------------------------------------------- sections
 Section "!${APP} (required)" SecApp
   SectionIn RO
+  ; an open app/engine (maybe mid-flash) locks its exe: ask the user to close it instead of half-updating
+  locked:
+  ClearErrors
+  ${If} ${FileExists} "$INSTDIR\conduit-engine.exe"
+    FileOpen $0 "$INSTDIR\conduit-engine.exe" a
+    ${IfNot} ${Errors}
+      FileClose $0
+    ${EndIf}
+  ${EndIf}
+  ${If} ${Errors}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP} is running. Close it (finish any flash first), then press Retry." IDRETRY locked
+    Abort
+  ${EndIf}
   SetOutPath "$INSTDIR"
+  RMDir /r "$INSTDIR\_internal"   ; upgrade: drop files the new build no longer ships
   File /r "${DIST}\*.*"
   !if /FileExists "${REDIST}\arbextract-x86_64-windows.exe"
     SetOutPath "$INSTDIR\tools"
@@ -162,6 +175,14 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
+  ReadRegStr $0 HKLM "Software\ITConduitFlash" "InstallDir"   ; upgrade: reuse the folder chosen last time
+  ${If} $0 != ""
+    StrCpy $INSTDIR $0
+  ${EndIf}
+FunctionEnd
+
+Function un.onInit
+  SetRegView 64   ; the installer wrote its keys in the 64-bit registry view
 FunctionEnd
 
 ; ---------------------------------------------------------------- uninstall
@@ -169,7 +190,14 @@ Section "Uninstall"
   ; Drivers stay installed (other tools like UnlockTool use them). Backups in Documents\IT-Conduit Flash are kept.
   Delete "$DESKTOP\${APP}.lnk"
   RMDir /r "$SMPROGRAMS\${APP}"
-  RMDir /r "$INSTDIR"
+  ; only what we installed: $INSTDIR may be a folder the user picked that holds other files
+  RMDir /r "$INSTDIR\_internal"
+  RMDir /r "$INSTDIR\tools"
+  RMDir /r "$INSTDIR\drivers"
+  Delete "$INSTDIR\${EXE}"
+  Delete "$INSTDIR\conduit-engine.exe"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR"
   DeleteRegKey HKLM "${UNINST}"
   DeleteRegKey HKLM "Software\ITConduitFlash"
 SectionEnd

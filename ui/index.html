@@ -3,8 +3,6 @@
 <head>
 <meta charset="utf-8">
 <title>IT-Conduit Flash</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --ink-950:#0e0c0b; --ink-900:#141210; --ink-850:#1a1714; --ink-800:#211d19; --ink-750:#2a2520;
@@ -260,7 +258,7 @@ summary h4::before{content:"▸";color:var(--ink-500);transition:.15s}details[op
 
 <script>
 const S = {models:[], brand:"All", sel:null, sub:"flash", fw:null, checks:null, dev:null, port:null,
-           parts:{}, busy:false, step:""};
+           parts:{}, busy:false, step:"", arbRisk:false};
 let api;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -269,6 +267,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 async function boot(){
   const r = await api.init();
   S.models = r.models; $("ver").textContent = "v" + r.version;
+  if (r.warning) toast(r.warning);
   for (const [k, ok] of Object.entries(r.tools)) $("t-" + k)?.classList.add(ok ? "y" : (k === "arb" ? "x" : "n"));
   renderBrands(); renderList(); poll(); setInterval(poll, 2000);
 }
@@ -276,8 +275,13 @@ window.addEventListener("pywebviewready", () => { api = pywebview.api; boot(); }
 setTimeout(() => { if (!api) { api = window.mockApi; if (api) boot(); } }, 400);  // browser preview only
 
 async function poll(){
+  const r = await api.device();
+  if (S.busy && r.busy === false) {  // a lost 'idle' event: resync from Python
+    S.busy = false; document.body.classList.remove("busy"); $("job").textContent = ""; renderModel();
+  }
   if (S.busy) return;
-  const r = await api.device(); S.port = r.port; S.kind = r.kind;
+  if (S.port && r.port !== S.port && S.checks) { S.checks = null; if (S.sel) renderModel(); }  // phone unplugged/swapped
+  S.port = r.port; S.kind = r.kind;
   $("dev").classList.toggle("live", !!r.port);
   $("devtxt").textContent = !r.port ? "No phone" : r.kind === "MTK"
     ? r.port.split(" - ").pop() + " · " + r.port.split(" - ")[0] : "EDL · " + r.port.split(" - ")[0];
@@ -289,7 +293,7 @@ function renderBrands(){
   const counts = {}; S.models.forEach(m => counts[m.brand] = (counts[m.brand] || 0) + 1);
   const brands = ["All", ...Object.keys(counts).sort()];
   $("brands").innerHTML = brands.map(b =>
-    `<button class="tab ${b === S.brand ? "on" : ""}" onclick="S.brand='${esc(b)}';renderBrands();renderList()">${esc(b)}
+    `<button class="tab ${b === S.brand ? "on" : ""}" data-act="brand" data-v="${esc(b)}">${esc(b)}
      <span class="n">${b === "All" ? S.models.length : counts[b]}</span></button>`).join("");
   $("brandlist").innerHTML = Object.keys(counts).map(b => `<option value="${esc(b)}">`).join("");
 }
@@ -298,7 +302,7 @@ function renderList(){
   const hits = S.models.filter(m => (S.brand === "All" || m.brand === S.brand) &&
     (!q || [m.brand, m.name, ...(m.variants || []), m.chipset].join(" ").toLowerCase().includes(q)));
   $("list").innerHTML = hits.length ? hits.map(m => `
-    <button class="model ${S.sel === m.id ? "on" : ""}" onclick="pick('${m.id}')">
+    <button class="model ${S.sel === m.id ? "on" : ""}" data-act="pick" data-v="${esc(m.id)}">
       <div class="nm"><span>${esc(m.brand)}</span>${esc(m.name)}</div>
       <span class="status ${m.status}">${m.status}</span>
       <div class="codes">${m.platform === "mtk" ? '<b class="plat mtk">MTK</b>' : '<b class="plat qc">QC</b>'}${esc((m.variants || []).join(" · "))}</div>
@@ -308,7 +312,21 @@ function renderList(){
 }
 const model = () => S.models.find(m => m.id === S.sel);
 
-function pick(id){ S.sel = id; renderList(); renderModel(); }
+function pick(id){
+  if (S.sel !== id) { S.fw = null; S.checks = null; S.parts = {}; }  // a green check belongs to one model only
+  S.sel = id; renderList(); renderModel();
+}
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const d = el.dataset;
+  if (d.act === "brand") { S.brand = d.v; renderBrands(); renderList(); }
+  else if (d.act === "pick") pick(d.v);
+  else if (d.act === "part") togglePart(d.v, d.prot === "1");
+  else if (d.act === "restore") restore(d.path, JSON.parse(d.parts));
+  else if (d.act === "edit") openModel(d.v);
+  else if (d.act === "cancel") call(api.cancel());
+});
+document.addEventListener("change", e => { if (e.target.dataset.act === "arb") S.arbRisk = e.target.checked; });
 
 /* ---------------- model page ---------------- */
 function renderModel(){
@@ -348,7 +366,8 @@ function flashPane(m){
       <button class="btn ghost" id="b-fw" onclick="chooseFw()">${fw ? "Change firmware" : isMtk() ? "Choose .ofp / scatter" : "Choose .ofp"}</button></div>
     <div class="step ${ck ? (ck.passed ? "done" : "bad") : ""}"><div class="hd"><span class="num">2</span><h3>Phone</h3></div>
       <div class="val">${phVal}</div>
-      <button class="btn ghost" id="b-read" onclick="readPhone()">Read phone</button></div>
+      <button class="btn ghost" id="b-read" onclick="readPhone()">Read phone</button>
+      ${isMtk() ? "" : `<label class="val" style="display:block;margin-top:8px;font-size:12px"><input type="checkbox" data-act="arb" ${S.arbRisk ? "checked" : ""}> I accept the ARB risk if it cannot be checked</label>`}</div>
     <div class="step"><div class="hd"><span class="num">3</span><h3>Flash</h3></div>
       <div class="val">Backs up <em>${esc((m.protect || []).slice(0, 3).join(", "))}</em> automatically, then writes ${fw ? "<em>" + countOn() + "</em> partitions" : "the firmware"} and reboots.</div></div>
   </div>
@@ -359,11 +378,12 @@ function flashPane(m){
       `<div class="ck ${i.ok ? "y" : "n"}"><i>${i.ok ? "✓" : "✕"}</i><span>${esc(i.msg)}</span></div>`).join("")}</div></details>` : ""}
   ${fw ? `<div class="panel"><h4>Partitions <span class="r">${countOn()} of ${fw.parts.length} selected</span></h4>
       <div class="parts">${fw.parts.map(p => { const prot = (m.protect || []).includes(p.label);
-        return `<button class="part ${S.parts[p.label] ? "on" : ""} ${prot ? "prot" : ""}" onclick="togglePart('${esc(p.label)}',${prot})">
+        return `<button class="part ${S.parts[p.label] ? "on" : ""} ${prot ? "prot" : ""}" data-act="part" data-v="${esc(p.label)}" data-prot="${prot ? 1 : 0}">
           <span class="bx"></span><span><div class="t">${esc(p.label)}</div><div class="s">${p.mb} MB</div></span></button>`; }).join("")}</div>
       <div class="legend"><span style="color:var(--ember)">■</span> = phone-unique data (IMEI, fingerprint, keys). Off by default and backed up before every flash. Untick <b>userdata</b> to keep the customer's data.</div>
       <div class="actions" style="margin-top:14px">
         <div class="prog ${S.busy ? "on" : ""}" id="prog"><div class="bar"><i></i></div><span id="progtxt">${esc(S.step || "")}</span></div>
+        <button class="btn ghost" id="b-cancel" data-act="cancel" ${S.busy ? "" : "disabled"}>Cancel read</button>
         <button class="btn ghost" id="b-dry" onclick="doFlash(true)">Dry run</button>
         <button class="btn primary big" id="b-flash" onclick="doFlash(false)">⚡ Flash</button></div></div>` : ""}`;
 }
@@ -388,13 +408,13 @@ async function loadBackups(){
   const list = await api.backups(); const el = $("bklist"); if (!el) return;
   el.innerHTML = list.length ? list.map(b => `<div class="row"><span>${esc(b.name)}</span>
      <span class="grow">${esc(b.parts.join(", "))}</span>
-     <button class="btn ghost" onclick='restore(${JSON.stringify(b.path)},${JSON.stringify(b.parts)})' ${S.checks ? "" : "disabled"}>Restore</button></div>`).join("")
+     <button class="btn ghost" data-act="restore" data-path="${esc(b.path)}" data-parts="${esc(JSON.stringify(b.parts))}" ${S.checks ? "" : "disabled"}>Restore</button></div>`).join("")
     : `<div class="row"><span class="grow">No backups yet.</span></div>`;
 }
 
 function profilePane(m){
   const log = m.log || [];
-  return `<div class="panel"><h4>Profile <span class="r"><button class="btn ghost" onclick="openModel('${m.id}')">Edit</button></span></h4>
+  return `<div class="panel"><h4>Profile <span class="r"><button class="btn ghost" data-act="edit" data-v="${esc(m.id)}">Edit</button></span></h4>
     <dl class="kv"><dt>Variants</dt><dd>${esc((m.variants || []).join(", ") || "-")}</dd>
       <dt>Chipset</dt><dd>${esc(m.chipset || "-")}</dd><dt>${m.platform === "mtk" ? "HW code" : "SoC ID"}</dt><dd>${esc((m.platform === "mtk" ? m.hwcode : m.msm_id) || "learned on first good flash")}</dd>
       <dt>OEM ID</dt><dd>${esc(m.oem_id || "-")}</dd><dt>Storage</dt><dd>${esc((m.storage || "-").toUpperCase())}</dd>
@@ -409,7 +429,7 @@ async function chooseFw(){
   const p = await api.pick_firmware(); if (!p) return;
   S.fw = null; S.checks = null; call(api.load_firmware(p, S.sel));
 }
-function readPhone(){ S.checks = null; call(api.read_phone(S.sel)); }
+function readPhone(){ S.checks = null; call(api.read_phone(S.sel, S.arbRisk)); }
 function togglePart(label, prot){
   if (prot && !S.parts[label] && !confirm(`${label} holds phone-unique data (IMEI / fingerprint).\nFlashing it from a ROM can kill it. Turn it on anyway?`)) return;
   S.parts[label] = !S.parts[label]; renderModel();
@@ -419,7 +439,8 @@ function doFlash(dry){
   const again = isMtk() ? "\n\nAfter OK: power the phone off, hold the keys and plug it in again (one handshake does backup + flash + reboot)." : "";
   if (!dry && !confirm(`Flash ${countOn()} partitions to this ${model().name}?\nSkipping: ${skip.join(", ") || "nothing"}${again}`)) return;
   if (dry && isMtk()) toast("Reconnect the phone in BROM now", true);
-  call(api.flash(S.sel, skip, dry));
+  const allow = (model().protect || []).some(l => S.parts[l]);  // protected partition ticked on after the warning
+  call(api.flash(S.sel, skip, dry, allow));
 }
 function backupNow(){ call(api.backup_now(S.sel)); }
 function restore(path, parts){
@@ -441,7 +462,9 @@ window.onEvents = batch => {
       d.parts.forEach(p => S.parts[p.label] = !prot.includes(p.label)); redraw = true;
     }
     else if (kind === "checks") { S.checks = d; redraw = true; }
-    else if (kind === "flashed") { toast(d.ok ? (d.dry ? "Dry run OK - nothing written" : "Flash done - phone rebooting") : "Flash had errors - phone left in EDL, check Console", d.ok); redraw = true; }
+    else if (kind === "flashed") { toast(d.ok ? (d.dry ? "Dry run OK - nothing written (checks only)" : "Flash done - phone rebooting") : "Flash had errors - phone left in EDL, check Console", d.ok);
+      if (d.ok && !d.dry) S.checks = null;  // phone changed: Read again before the next flash
+      redraw = true; }
     else if (kind === "models") { S.models = d; renderBrands(); renderList(); redraw = true; }
     else if (kind === "backups") { toast(d.made ? "Backup saved" : "Nothing to back up", !!d.made); loadBackups(); }
     else if (kind === "restored") toast(d.ok ? "Restored - reboot the phone" : "Restore had errors", d.ok);

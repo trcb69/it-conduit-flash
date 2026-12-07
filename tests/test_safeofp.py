@@ -33,10 +33,17 @@ Serial:            0x4971f38f
     print(f"modemst2:            Offset 0x0000000000006000, Length 0x0000000000200000, Flags 0x0, UUID x, Type 0x0, Active False")
     print(f"boot_a:              Offset 0x0000000000006000, Length 0x{{big:016x}}, Flags 0x0, UUID x, Type 0x0, Active True")
 elif cmd == "r":
-    for f in args[2].split(","):
-        open(f, "wb").write(b"\\x00" * 512)
+    SIZES = {{"persist": 0x2000000, "modemst1": 0x200000, "modemst2": 0x200000}}
+    for l, f in zip(args[1].split(","), args[2].split(",")):
+        open(f, "wb").truncate(SIZES.get(l, 512))
     print("Dumped")
 elif cmd == "qfil":
+    import xml.etree.ElementTree as ET
+    for x in args[1].split(","):
+        print("[qfil] programming " + x)
+        for el in ET.parse(os.path.join(args[3], x)).getroot().iter("program"):
+            if el.get("filename"):
+                print("[qfil] programming " + os.path.join(args[3], el.get("filename")) + " to partition(0)@sector(6)...")
     print("[qfil] raw programming ok.")
 """))
 
@@ -64,6 +71,9 @@ open(os.path.join(fw, "rawprogram4.xml"), "w").write(
     "<?xml version='1.0'?><data>" + prog("modemst1", "modemst1.bin", 4, 512) + prog("modemst2", "", 4, 512) +
     prog("boot_a", "boot.img", 4, 16) + "</data>")
 open(os.path.join(fw, "patch0.xml"), "w").write("<data/>")
+for fn in ("persist.img", "userdata.img", "modemst1.bin", "boot.img"):
+    open(os.path.join(fw, fn), "wb").write(b"img")
+F.write_extract_mark(fw, ofp)
 
 logs = []
 def run_case(mode):
@@ -71,6 +81,7 @@ def run_case(mode):
     open(CALLS, "w").close()
     s = F.Session(log=logs.append)
     s.opts["serial"] = False
+    s.opts["arb_risk"] = True  # this fixture has no xbl_config/sbl1 and no arbextract
     s.load(ofp)
     return s, s.verify()
 
@@ -105,7 +116,7 @@ assert not ok and any("server auth" in m for g, m in s.checks if not g)
 print("PASS auth phone blocked")
 
 # 4) ARB logic
-assert F.check_arb(1, 2)[0] is False and F.check_arb(2, 2)[0] is True and F.check_arb(None, 1)[0] is True
+assert F.check_arb(1, 2)[0] is False and F.check_arb(2, 2)[0] is True and F.check_arb(None, 1)[0] is False and F.check_arb(None, 1, accept=True)[0] is True
 # 5) Sahara V3 output parse
 d = F.parse_edl_info("- MSM HWID : 0x28c0e1 | model_id:0xa012 | oem_id:0051 OPPO\n- OEM PKHASH : 3cceb55b6d88a0be\n- HW_ID : 0028c0e10051a012")
 assert d["msm"] == 0x28c0e1 and d["model"] == 0xa012 and d["oem"] == 0x51 and d["hwid"] == "0028c0e10051a012"

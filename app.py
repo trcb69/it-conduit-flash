@@ -15,12 +15,13 @@ import shutil
 import sys
 import threading
 import time
+import uuid
 
 import core
 import core_mtk
 
 APP_NAME = "IT-Conduit Flash"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 MODELS_PATH = os.path.join(core.DATA, "models.json")
 _lock = threading.Lock()
 
@@ -30,18 +31,56 @@ def tool_ok(argv: list[str]) -> bool:
     return bool(shutil.which(argv[0]) or os.path.isfile(argv[0]))
 
 
+MODELS_WARNING = ""  # shown to the user once by init() when models.json had to be repaired
+
+
+def _normalize(m: dict) -> dict:
+    """Fill defaults so an old or hand-edited entry can never silently lose its protection."""
+    m.setdefault("platform", "qualcomm")
+    m.setdefault("brand", "")
+    m.setdefault("name", "")
+    m.setdefault("variants", [])
+    m.setdefault("log", [])
+    m.setdefault("status", "testing")
+    if "protect" not in m:
+        m["protect"] = (core_mtk.SKIP_DEFAULT_MTK if m["platform"] == "mtk"
+                        else core.PROTECT_CORE + core.PROTECT_EXTRA)
+    for k in ("msm_id", "hwcode", "oem_id"):
+        if k in m and not re.fullmatch(r"0x[0-9a-fA-F]+", str(m[k])):
+            del m[k]  # malformed hex would crash the checks; it is relearned on the next good flash
+    return m
+
+
+def _read_models(path: str) -> list[dict]:
+    with open(path, encoding="utf-8") as f:
+        return [_normalize(m) for m in json.load(f).get("models", []) if isinstance(m, dict) and m.get("id")]
+
+
 def load_models() -> list[dict]:
+    global MODELS_WARNING
     try:
-        with open(MODELS_PATH, encoding="utf-8") as f:
-            return json.load(f).get("models", [])
+        return _read_models(MODELS_PATH)
     except FileNotFoundError:
         return []
+    except (ValueError, AttributeError, TypeError):
+        bad = MODELS_PATH + ".bad"
+        os.replace(MODELS_PATH, bad)
+        try:
+            models = _read_models(MODELS_PATH + ".bak")
+            MODELS_WARNING = f"models.json was damaged - restored the previous copy (damaged file kept as {bad})"
+        except (OSError, ValueError, AttributeError, TypeError):
+            models = []
+            MODELS_WARNING = f"models.json was damaged and no backup copy exists - list is empty (damaged file kept as {bad})"
+        save_models(models)
+        return models
 
 
 def save_models(models: list[dict]) -> None:
     tmp = MODELS_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump({"models": models}, f, indent=2)
+    if os.path.isfile(MODELS_PATH):
+        shutil.copy(MODELS_PATH, MODELS_PATH + ".bak")
     os.replace(tmp, MODELS_PATH)  # atomic: a crash never leaves a half-written file
 
 
@@ -90,6 +129,8 @@ class Api:
         self.s = core.Session(log=self._log)
         self.busy = False
         self.passed = False
+        self.bound: dict | None = None  # (model, platform, firmware) the green checks were run for
+        self._job_lock = threading.Lock()
         threading.Thread(target=self._pump, daemon=True).start()
 
     # events -> UI, batched every 80 ms so a chatty edl run doesn't freeze the window
@@ -108,16 +149,22 @@ class Api:
             time.sleep(0.08)
             while not self._q.empty():
                 batch.append(self._q.get_nowait())
-            if self._window:
+            for attempt in range(3):  # a lost 'idle' event would leave the UI stuck busy
+                if not self._window:
+                    break
                 try:
                     self._window.evaluate_js(f"window.onEvents({json.dumps(batch)})")
-                except Exception:
-                    pass
+                    break
+                except Exception as e:  # noqa
+                    time.sleep(0.5)
+                    if attempt == 2:
+                        print(f"[pump] dropped {len(batch)} events: {e}", file=sys.stderr)
 
     def _job(self, name, fn):
-        if self.busy:
-            return {"ok": False, "error": "Busy - wait for the current job"}
-        self.busy = True
+        with self._job_lock:
+            if self.busy:
+                return {"ok": False, "error": "Busy - wait for the current job"}
+            self.busy = True
         self._emit("busy", name)
 
         def run():
@@ -135,6 +182,16 @@ class Api:
     def _model(self, model_id):
         return next((m for m in load_models() if m["id"] == model_id), None)
 
+    def _bound_error(self, model_id):
+        """Why the green checks do not apply to this request (None = they do)."""
+        if not self.passed or not self.bound:
+            return "Read the phone first - all checks must be green"
+        model = self._model(model_id)
+        plat = (model or {}).get("platform", "qualcomm")
+        if plat != self.s.platform or model_id != self.bound["model"] or self.s.ofp != self.bound["fw"]:
+            return "The checks were run for another model/firmware - Read the phone again"
+        return None
+
     @staticmethod
     def _new_session(platform, log):
         if platform == "mtk":
@@ -147,6 +204,7 @@ class Api:
     def init(self):
         return {
             "app": APP_NAME, "version": VERSION, "models": load_models(),
+            "warning": MODELS_WARNING,
             "tools": {"edl": tool_ok(core.EDL_ARGV), "ofp": core.FROZEN or os.path.isfile(core.OFP_DECRYPT),
                       "arb": bool(core.ARBEXTRACT), "mtk": tool_ok(core_mtk.MTK_ARGV)},
         }
@@ -163,52 +221,71 @@ class Api:
         r = self._window.create_file_dialog(webview.OPEN_DIALOG, file_types=("Firmware (*.ofp;*.txt)", "All files (*.*)"))
         return r[0] if r else None
 
+    def cancel(self):
+        """Stop a running read-only command (Read phone / backup). Writes are never interrupted."""
+        return {"ok": True, "stopped": core.cancel_readonly()}
+
     def load_firmware(self, path, model_id=None):
-        self.passed = False
         platform = (self._model(model_id) or {}).get("platform", "qualcomm")
         if platform == "qualcomm" and path.lower().endswith(".txt"):
             return {"ok": False, "error": "Scatter files are MediaTek firmware - this model is Qualcomm"}
 
         def job():
+            self.passed, self.bound = False, None
             self.s = self._new_session(platform, self._log)
             self.s.load(path)
             self._emit("firmware", {"path": path, **self.s.fw_info()})
         return self._job("Loading firmware", job)
 
-    def read_phone(self, model_id):
+    def read_phone(self, model_id, arb_risk=False):
         model = self._model(model_id)
         if not self.s.fwdir:
             return {"ok": False, "error": "Load the firmware first"}
+        if (model or {}).get("platform", "qualcomm") != self.s.platform:
+            return {"ok": False, "error": "This firmware was loaded for a different phone type - load it again"}
 
         def job():
+            self.passed, self.bound = False, None  # a failed or crashed read must never leave the old green state
+            self.s.opts["arb_risk"] = bool(arb_risk)
             core_ok = self.s.verify()
             extra = model_checks(model, self.s) if model else []
             self.s.checks += extra
             self.passed = core_ok and all(ok for ok, _ in extra)
+            self.bound = {"model": model_id, "fw": self.s.ofp} if self.passed else None
             self._emit("checks", {"passed": self.passed, "items": [{"ok": o, "msg": m} for o, m in self.s.checks],
                                   "dev": {k: (hex(v) if isinstance(v, int) and not isinstance(v, bool) else v)
                     for k, v in self.s.dev.items()}})
         return self._job("Reading phone", job)
 
-    def flash(self, model_id, skip, dry):
-        if not self.passed:
-            return {"ok": False, "error": "Read the phone first - all checks must be green"}
+    def flash(self, model_id, skip, dry, allow_protected=False):
+        err = self._bound_error(model_id)
+        if err:
+            return {"ok": False, "error": err}
         model = self._model(model_id)
         protect = (model or {}).get("protect", core.PROTECT_CORE + core.PROTECT_EXTRA)
 
         def job():
             self.s.opts["dryrun"] = bool(dry)
-            if self.s.platform == "mtk":          # backup + write + reboot in one BROM handshake
-                ok = self.s.flash(set(skip))
-                bdir = self.s.last_backup
-            else:
-                bdir = self.s.backup(protect)      # always - no tick box for this
-                ok = self.s.flash(set(skip))
+            try:
+                self.s.reconfirm()
+                if self.s.platform == "mtk":          # backup, then (after reconnect) write + reboot
+                    ok = self.s.flash(set(skip), bool(allow_protected))
+                    bdir = self.s.last_backup
+                else:
+                    bdir = self.s.backup(protect)      # always - no tick box for this
+                    ok = self.s.flash(set(skip), bool(allow_protected))
+            finally:
+                self.s.opts["dryrun"] = False
             if bdir:
                 self._log(f"[backup] {bdir}")
-            if ok and not dry and model:
-                self._mark_verified(model_id)
+            if ok and not dry:
+                self.passed, self.bound = False, None  # phone changed: the next flash needs a fresh Read
             self._emit("flashed", {"ok": ok, "dry": bool(dry), "backup": bdir})
+            if ok and not dry and model:
+                try:
+                    self._mark_verified(model_id)
+                except Exception as e:  # noqa - the phone is already flashed; don't report that as a failure
+                    self._log(f"[warn] flashed, but could not update models.json: {e}")
         return self._job("Dry run" if dry else "Flashing", job)
 
     def _mark_verified(self, model_id):
@@ -230,22 +307,30 @@ class Api:
 
     def backup_now(self, model_id):
         model = self._model(model_id) or {}
-        if not self.passed:
-            return {"ok": False, "error": "Read the phone first"}
-        return self._job("Backing up", lambda: self._emit(
-            "backups", {"made": self.s.backup(model.get("protect", core.PROTECT_CORE)),
-                        "list": core.list_backups(self.s.dev.get("serial"))}))
+        err = self._bound_error(model_id)
+        if err:
+            return {"ok": False, "error": err}
+
+        def job():
+            self.s.reconfirm()
+            made = self.s.backup(model.get("protect", core.PROTECT_CORE))
+            self._emit("backups", {"made": made, "list": core.list_backups(self.s.dev.get("serial"))})
+        return self._job("Backing up", job)
 
     def backups(self):
         return core.list_backups(self.s.dev.get("serial") if self.s.dev else None)
 
     def restore(self, path, parts):
-        if not self.passed:
+        if not self.passed or not self.bound:
             return {"ok": False, "error": "Read the phone first"}
-        serial = self.s.dev.get("serial")
-        if serial and not os.path.basename(path).startswith(serial + "_"):
-            return {"ok": False, "error": "That backup is from a different phone - IMEI must not be cloned"}
-        return self._job("Restoring", lambda: self._emit("restored", {"ok": self.s.restore(path, parts)}))
+        err = core.check_backup_owner(path, self.s.dev, list(parts))
+        if err:
+            return {"ok": False, "error": err}
+
+        def job():
+            self.s.reconfirm(strict_gpt=False)
+            self._emit("restored", {"ok": self.s.restore(path, parts)})
+        return self._job("Restoring", job)
 
     def save_model(self, data):
         brand, name = data.get("brand", "").strip(), data.get("name", "").strip()
@@ -253,8 +338,10 @@ class Api:
             return {"ok": False, "error": "Brand and model name are required"}
         with _lock:
             models = load_models()
-            mid = data.get("id") or slug(brand, name)
+            mid = data.get("id") or slug(brand, name) or uuid.uuid4().hex[:8]
             old = next((m for m in models if m["id"] == mid), None)
+            if old and not data.get("id"):
+                return {"ok": False, "error": f"{old['brand']} {old['name']} is already on the list - edit it instead"}
             platform = "mtk" if data.get("platform") == "mtk" else "qualcomm"
             entry = old or {"id": mid, "status": "testing", "log": [], "platform": platform,
                             "protect": core_mtk.SKIP_DEFAULT_MTK if platform == "mtk"
@@ -265,16 +352,18 @@ class Api:
                 "chipset": data.get("chipset", "").strip(), "edl_entry": data.get("edl_entry", "").strip(),
                 "notes": data.get("notes", "").strip(),
             })
-            if data.get("use_phone") and "hwcode" in self.s.dev:
-                entry["hwcode"] = f"0x{self.s.dev['hwcode']:x}"
-            if data.get("use_phone") and "msm" in self.s.dev:
-                entry["msm_id"] = f"0x{self.s.dev['msm']:06x}"
-                entry["oem_id"] = f"0x{self.s.dev.get('oem', 0):04x}"
-            if self.s.fwdir and not entry.get("storage"):
+            same = bool(self.bound) and self.bound["model"] == mid and self.s.platform == entry["platform"]
+            if data.get("use_phone") and same:  # only the phone these checks were run for, and only into empty fields
+                if "hwcode" in self.s.dev and not entry.get("hwcode"):
+                    entry["hwcode"] = f"0x{self.s.dev['hwcode']:x}"
+                if "msm" in self.s.dev and not entry.get("msm_id"):
+                    entry["msm_id"] = f"0x{self.s.dev['msm']:06x}"
+                    entry["oem_id"] = f"0x{self.s.dev.get('oem', 0):04x}"
+            if self.s.fwdir and same and not entry.get("storage"):
                 entry["storage"] = self.s.opts.get("memory")
             if not old:
                 models.append(entry)
-            models.sort(key=lambda m: (m["brand"].lower(), m["name"].lower()))
+            models.sort(key=lambda m: (m.get("brand", "").lower(), m.get("name", "").lower()))
             save_models(models)
         return {"ok": True, "models": load_models(), "id": mid}
 
