@@ -455,8 +455,7 @@ class MtkSession:
     # --- backup / restore / flash
     def _backup_cmd(self, labels: list[str]) -> tuple[str, list[str], str]:
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        rel = f"_bk_{stamp}"
-        os.makedirs(os.path.join(self.fwdir, rel), exist_ok=True)
+        rel = os.path.basename(core.new_dir(os.path.join(self.fwdir, f"_bk_{stamp}")))
         files = [f"{rel}/{l}.img" for l in labels]
         return f"r {','.join(labels)} {','.join(files)}", files, rel
 
@@ -468,9 +467,10 @@ class MtkSession:
             sizes = {v for (lun, n), v in self.gpt.items() if n == l}
             if not os.path.isfile(f) or os.path.getsize(f) == 0 or (sizes and os.path.getsize(f) not in sizes):
                 raise RuntimeError(f"Backup of '{l}' is missing or incomplete - NOT flashing.")
-        dst = os.path.join(core.DATA, "backups", f"{self.dev.get('serial', 'mtk')}_{rel[4:]}")
-        os.makedirs(os.path.dirname(dst), exist_ok=True)
-        shutil.move(src, dst)
+        dst = core.new_dir(os.path.join(core.DATA, "backups", f"{self.dev.get('serial', 'mtk')}_{rel[4:]}"))
+        for f in os.listdir(src):  # into the NEW folder (moving the folder itself would nest it in an existing one)
+            shutil.move(os.path.join(src, f), os.path.join(dst, f))
+        os.rmdir(src)
         core.write_manifest(dst, self.dev, self.platform, self.ofp)
         return dst
 
@@ -693,8 +693,7 @@ class MtkToolsSession:
                     {v for (_, n), v in self.gpt.items() if n == l}]
             box["good"] = good
             if rc == 0 and len(good) == len(labels) and not TOOL_FAIL_RE.search(out):
-                folder = dest()
-                os.makedirs(folder)
+                folder = dest()  # dest() creates a new folder (core.new_dir), never reuses one
                 for l in labels:
                     shutil.move(os.path.join(wd, l + ".img"), os.path.join(folder, l + ".img"))
                 core.write_manifest(folder, self.dev, self.platform, None)
@@ -763,8 +762,8 @@ class MtkToolsSession:
             return r or core.tool_result("seccfg", error="No seccfg partition on this phone")
         labels = ["seccfg"] + [l for l in ("proinfo", "devinfo") if l in names]
         stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        bk = self._read_files("seccfg", labels, lambda: os.path.join(
-            core.DATA, "backups", f"{self.dev.get('serial', 'mtk')}_{stamp}_seccfg"))
+        bk = self._read_files("seccfg", labels, lambda: core.new_dir(os.path.join(
+            core.DATA, "backups", f"{self.dev.get('serial', 'mtk')}_{stamp}_seccfg")))
         if not bk["ok"]:
             bk["error"] = f"Backup before seccfg failed - nothing was changed. {bk['error']}"
             return bk

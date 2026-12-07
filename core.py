@@ -865,7 +865,7 @@ class Session:
         bdir = os.path.join(DATA, "backups", f"{self.dev.get('serial', 'phone')}_{stamp}")
         if "," in bdir:
             raise RuntimeError("The data folder path contains a comma - edl cannot take it. Move the data folder.")
-        os.makedirs(bdir, exist_ok=True)
+        bdir = new_dir(bdir)  # never reuse (and so overwrite) an earlier backup made in the same second
         files = [os.path.join(bdir, l + ".img") for l in present]
         rc, out = edl(["r", ",".join(present), ",".join(files)], self.loader, self.opts, self.log)
         bad = []
@@ -1270,8 +1270,7 @@ class ToolsSession:
                 if rc != 0 or EDL_ERROR_RE.search(out) or len(good) != len(labels):
                     return tool_result("dump", rc=rc, labels={l: ("read" if l in good else "failed") for l in labels},
                                        error="Dump incomplete or failed - nothing kept", lines=_fail_lines(out))
-                folder = self._unique_dump_dir()
-                os.makedirs(folder)
+                folder = self._unique_dump_dir()  # created, never reused
                 for f in files:
                     shutil.move(os.path.join(wd, f), os.path.join(folder, f))
                 write_manifest(folder, self.dev, self.platform, None)
@@ -1342,12 +1341,21 @@ class ToolsSession:
         return self._guarded("reboot", go)
 
 
-def unique_dump_dir(serial: str) -> str:
-    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-    base = os.path.join(DATA, "dumps", f"{serial}_{stamp}")
+def new_dir(base: str) -> str:
+    """Create and return a NEW folder: base, else base_2, base_3 ... It never reuses an existing folder, so two
+    jobs in the same second (fast PC, CI) cannot crash or overwrite each other's backup / dump."""
+    os.makedirs(os.path.dirname(base), exist_ok=True)
     path, n = base, 1
-    while os.path.exists(path):
-        n += 1
-        path = f"{base}_{n}"
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    return path
+    while True:
+        try:
+            os.makedirs(path)  # atomic: fails if it already exists
+            return path
+        except FileExistsError:
+            n += 1
+            path = f"{base}_{n}"
+
+
+def unique_dump_dir(serial: str) -> str:
+    """Creates the folder (see new_dir)."""
+    stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    return new_dir(os.path.join(DATA, "dumps", f"{serial}_{stamp}"))

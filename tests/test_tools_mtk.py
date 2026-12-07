@@ -206,4 +206,22 @@ assert s.flash(set()) is False and [c["args"][0] for c in calls()].count("script
 s = fsess("fw3"); PORTS[:] = [{"desc": "DA", "pid": 0x2001}]; reset_calls(); assert s.flash(set()) is False and calls() == []
 PORTS[:] = [{"desc": "COM4 - MTK Preloader", "pid": 0x2000}]
 print("PASS flash-path N3")
+# ---- same-second jobs (CI regression: FileExistsError on a fast machine): every backup gets its own NEW folder
+import datetime as _dt
+class _Frozen(_dt.datetime):
+    @classmethod
+    def now(cls, tz=None): return cls(2026, 12, 7, 4, 0, 47)
+_real = core_mtk.datetime.datetime, core.datetime.datetime
+core_mtk.datetime.datetime = core.datetime.datetime = _Frozen
+try:
+    setst(reset=True); r1 = new().seccfg("unlock", allow_beta=True)
+    setst(reset=True); r2 = new().seccfg("unlock", allow_beta=True)
+    assert r1["ok"] and r2["ok"] and r1["folder"] != r2["folder"], (r1, r2)
+    for r in (r1, r2):
+        assert sorted(f for f in os.listdir(r["folder"]) if f.endswith(".img")) == ["proinfo.img", "seccfg.img"]
+    base = os.path.join(T, "nd", "x"); a, b = core.new_dir(base), core.new_dir(base)
+    assert a != b and os.path.isdir(a) and os.path.isdir(b) and b == base + "_2"
+finally:
+    core_mtk.datetime.datetime, core.datetime.datetime = _real
+print("PASS same-second backups get separate folders")
 print("ALL MTK TOOLS TESTS PASSED")
